@@ -50,7 +50,7 @@ function loadCfg() {
     mobile: normMobile(d.mobile),
   };
 }
-const MOBILE_DEFAULTS = { keepAwake: true, sound: true }; // mantener la pantalla encendida; sonido al terminar o pedir permiso una sesión
+const MOBILE_DEFAULTS = { keepAwake: true, sound: true, alerts: true }; // pantalla encendida; sonido de avisos; mostrar las alertas del módulo Alertas
 function normMobile(m) {
   const src = m && typeof m === 'object' ? m : {};
   return Object.fromEntries(Object.keys(MOBILE_DEFAULTS).map((k) => [k, src[k] !== undefined ? !!src[k] : MOBILE_DEFAULTS[k]]));
@@ -214,6 +214,25 @@ function setMobile(patch) {
   changed();
   return c.mobile;
 }
+// ---------- alertas del módulo Alertas: se disparan en la laptop y se muestran también en el celular ----------
+/** La laptop disparó una alerta: a los celulares aprobados (si «Mostrar las alertas en el teléfono» está activo). */
+function pushAlert(a) {
+  const x = a && typeof a === 'object' ? a : {};
+  const alert = {
+    id: String(x.id || '').slice(0, 80), icon: String(x.icon || '⏰').slice(0, 8), title: String(x.title || 'Alerta').slice(0, 160),
+    desc: String(x.desc || '').slice(0, 1000), mode: x.mode === 'modal' ? 'modal' : 'toast', late: !!x.late, snooze: x.snooze !== false,
+    when: String(x.when || '').slice(0, 120), session: x.session && x.session.title ? { title: String(x.session.title).slice(0, 120) } : null,
+  };
+  if (!R.on || !loadCfg().mobile.alerts) return { sent: 0 };
+  let sent = 0;
+  for (const cl of R.clients.values()) if (!cl.pending) { try { cl.conn.send(JSON.stringify({ ev: 'alert', alert })); sent++; } catch (_) { /* cerrado */ } }
+  return { sent };
+}
+/** La alerta se atendió en la laptop: el celular la cierra. */
+function alertDone(id) {
+  for (const cl of R.clients.values()) if (!cl.pending) { try { cl.conn.send(JSON.stringify({ ev: 'alertDone', id: String(id || '') })); } catch (_) { /* cerrado */ } }
+  return true;
+}
 /** Quitar la aprobación: si está conectado sale, y la próxima vez tendrá que pedirla otra vez. */
 function revoke(id) {
   const c = loadCfg();
@@ -325,7 +344,7 @@ function onUpgrade(req, socket, head) {
 }
 
 // ---------- lo que puede pedir el celular (lista blanca) ----------
-const USER_OPS = new Set(['input', 'watch', 'msgSave', 'state', 'upload', 'create', 'close']); // las que cuentan como uso (para el apagado automático)
+const USER_OPS = new Set(['input', 'watch', 'msgSave', 'state', 'upload', 'create', 'close', 'alertAct']); // las que cuentan como uso (para el apagado automático)
 function agentSession(sid) {
   const s = deps.sessions().find((x) => x.sid === sid && !x.closing);
   if (!s) throw new Error('Esa sesión ya no existe');
@@ -386,6 +405,11 @@ function handle(cl, op, a) {
     case 'taskOutput': return deps.taskOutput(String(a.file || ''));
     case 'upload': return saveUpload(a);
     case 'seen': { const ss = agentSession(String(a.sid || '')); deps.seen(ss.sid); return true; } // abrió la sesión: el aviso queda visto
+    case 'alertAct': { // el celular atendió (o pospuso) una alerta: la laptop la cierra o la reprograma
+      const minutes = Number(a.minutes);
+      deps.notify({ ev: 'remote-alert', id: String(a.id || '').slice(0, 80), action: a.action === 'snooze' ? 'snooze' : 'done', minutes: a.action === 'snooze' && minutes > 0 && minutes <= 240 ? minutes : 0 });
+      return true;
+    }
     case 'create': return createAgent(cl, a);
     case 'close': {
       const ss = agentSession(String(a.sid || ''));
@@ -476,7 +500,7 @@ function forward(msg) {
   if (!R.on || !R.clients.size || !msg || !msg.ev) return;
   for (const cl of R.clients.values()) {
     if (cl.pending) continue;
-    if (msg.ev === 'out' || msg.ev === 'exit') { if (cl.watch.has(msg.sid)) cl.conn.send(JSON.stringify(msg)); }
+    if (msg.ev === 'out' || msg.ev === 'exit' || msg.ev === 'size') { if (cl.watch.has(msg.sid)) cl.conn.send(JSON.stringify(msg)); }
     else if (msg.ev === 'notice') {
       // terminó / espera permiso: el celular suena y avisa arriba (con el nombre de la sesión)
       const ss = deps.sessions().find((x) => x.sid === msg.sid);
@@ -487,6 +511,6 @@ function forward(msg) {
 }
 
 module.exports = {
-  init: (d) => { deps = d; }, status, start, stop, config, kick, block, unblock, approve, revoke, resume, rename, setMobile, forward, handle, lanIp,
+  init: (d) => { deps = d; }, status, start, stop, config, kick, block, unblock, approve, revoke, resume, rename, setMobile, pushAlert, alertDone, forward, handle, lanIp,
   _state: R,
 };

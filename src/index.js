@@ -436,7 +436,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -595,6 +595,7 @@
       t.term.write(`\r\n\x1b[31m[frap] ${e.message}\x1b[0m\r\n`);
     }
     t.attaching = false;
+    t.lastSize = null; // al (re)adjuntar se manda siempre el tamaño: el bridge lo pierde si se reinició
     sendResize(t);
     // tras re-adjuntar (recargar la página o el bridge): que las apps de pantalla completa se redibujen enteras
     if (t.info.alive !== false) setTimeout(() => { termNudge(t); setTimeout(() => termRepaint(t), 400); }, 300);
@@ -9155,8 +9156,23 @@
     flashTitle(t);
     if (t.mode === 'modal') showAlarm(t, late);
     else timerToast(t, late);
+    // también al celular (módulo Remoto), si está conectado: el bridge la ignora si Remoto está apagado
+    if (Bridge.ready && t.kind !== 'preview') {
+      Bridge.call('remote.alert', { alert: { id: t.id, icon: t.icon || '⏰', title: t.title, desc: t.desc || '', mode: t.mode, late, snooze: t.kind !== 'ia', when: t.kind === 'ia' ? '' : timerWhen(t), session: t.session || null } }).catch(() => {});
+    }
     if (state.ui.rtab === 'timers') renderRight();
   }
+  // lo que se hizo con una alerta en el celular: «Listo» la cierra aquí; «Posponer» la reprograma
+  Bridge.on('remote-alert', ({ id, action, minutes }) => {
+    if (action === 'snooze' && minutes > 0) {
+      const cur = timerById(id);
+      if (cur) { cur.enabled = true; cur.startedAt = Date.now(); cur.nextAt = Date.now() + minutes * 60000; save(); toast(`${cur.icon || '⏰'} ${cur.title}: pospuesto ${minutes} min desde el teléfono`); }
+    }
+    const idx = alarmQueue.findIndex((x) => x.t.id === id);
+    if (idx >= 0) { alarmQueue.splice(idx, 1); if (idx === 0) renderAlarm(); }
+    if (state.ui.rtab === 'timers') renderRight();
+    tickTimers();
+  });
 
   function timerToast(t, late) {
     const el = h('div.toast.timer-toast', { title: 'Clic para cerrar', onclick: () => el.remove() },
@@ -9192,6 +9208,7 @@
       alarmQueue.shift();
       renderAlarm();
       if (state.ui.rtab === 'timers') renderRight();
+      if (Bridge.ready && t.kind !== 'preview') Bridge.call('remote.alertDone', { id: t.id }).catch(() => {}); // el celular la cierra
     };
     const ok = h('button.primary.alarm-ok', { onclick: () => done(0) }, 'Listo');
     root.replaceChildren(h('div.alarm-card', { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'alarm-title' },
@@ -9392,6 +9409,11 @@
     if (t.sound) chime(t.mode === 'modal');
     if (t.mode === 'modal') showAlarm({ ...t, kind: 'preview' }, false);
     else timerToast(t, false);
+    // la prueba también va al celular (si Remoto está encendido), sin «Posponer»
+    if (Bridge.ready) {
+      Bridge.call('remote.alert', { alert: { id: `${t.id}-prueba`, icon: t.icon || '⏰', title: t.title, desc: t.desc || '', mode: t.mode, snooze: false, when: 'Vista previa del aviso' } })
+        .then((r) => { if (r && r.sent) toast(`📱 También se envió al teléfono`, 'ok'); }).catch(() => {});
+    }
   }
 
   function editTimer(t, preset) {
@@ -9717,6 +9739,8 @@
     keepAwake.checked = mob.keepAwake !== false;
     const mobSound = h('input', { type: 'checkbox' });
     mobSound.checked = mob.sound !== false;
+    const mobAlerts = h('input', { type: 'checkbox' });
+    mobAlerts.checked = mob.alerts !== false;
     const launchers = AGENT_TOOLS.map((k) => {
       const l = s.launchers[k];
       return { k, cmd: h('input.mono', { value: l.cmd }), add: h('input.mono', { value: l.addDir, placeholder: '(sin soporte)' }) };
@@ -9734,7 +9758,7 @@
       conn.token = token.value.trim();
       storeSet('frap.conn', conn);
       save();
-      if (Bridge.ready && (keepAwake.checked !== (mob.keepAwake !== false) || mobSound.checked !== (mob.sound !== false))) Bridge.call('remote.mobile', { keepAwake: keepAwake.checked, sound: mobSound.checked }).then((m) => { if (remoteInfo) remoteInfo.mobile = m; }).catch((e) => toast(`Móvil: ${e.message}`, 'err'));
+      if (Bridge.ready && (keepAwake.checked !== (mob.keepAwake !== false) || mobSound.checked !== (mob.sound !== false) || mobAlerts.checked !== (mob.alerts !== false))) Bridge.call('remote.mobile', { keepAwake: keepAwake.checked, sound: mobSound.checked, alerts: mobAlerts.checked }).then((m) => { if (remoteInfo) remoteInfo.mobile = m; }).catch((e) => toast(`Móvil: ${e.message}`, 'err'));
       modalClose(true);
       if (reconnect) Bridge.connect();
       toast('Ajustes guardados', 'ok');
@@ -9755,6 +9779,7 @@
         h('h4', { style: 'margin:8px 0 0' }, '📱 Móvil'),
         h('label.settings-opt', keepAwake, h('span', h('b', 'Mantener la pantalla encendida'), h('span.muted', ' — con FRAP abierto desde el QR (pestaña Remoto), el teléfono no se suspende, para no cortar un mensaje o un dictado a mitad. También se cambia desde el ⚙ del teléfono. Seguro en modo túnel; en modo Wi-Fi depende del teléfono.'))),
         h('label.settings-opt', mobSound, h('span', h('b', 'Sonido de notificaciones'), h('span.muted', ' — el teléfono suena (y vibra) cuando una sesión termina o necesita tu permiso; si estás en otra sesión, además avisa arriba. Con FRAP al frente; en segundo plano el navegador del teléfono lo congela.'))),
+        h('label.settings-opt', mobAlerts, h('span', h('b', 'Mostrar las alertas en el teléfono'), h('span.muted', ' — las del módulo Alertas (p. ej. «Toma agua»): suenan y se ven en el teléfono; las bloqueantes lo cubren con Listo / Posponer, y lo que hagas allá se aplica aquí.'))),
         h('h4', { style: 'margin:8px 0 0' }, 'Lanzadores'),
         h('p.muted', { style: 'margin:0' }, 'Comando que se escribe en una shell nueva. La primera carpeta del proyecto es el cwd; las demás se pasan con el flag de "carpeta extra".'),
         ...launchers.map((l) => h('div.field-row',

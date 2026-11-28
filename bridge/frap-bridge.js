@@ -326,7 +326,7 @@ function sessionInfo(s) {
 }
 function saveMeta(s) {
   try {
-    fs.writeFileSync(metaPath(s.sid), JSON.stringify({ sid: s.sid, pid: s.pid, meta: s.meta, created: s.created }), { mode: 0o600 });
+    fs.writeFileSync(metaPath(s.sid), JSON.stringify({ sid: s.sid, pid: s.pid, meta: s.meta, created: s.created, ...(s.cols ? { cols: s.cols, rows: s.rows } : {}) }), { mode: 0o600 });
   } catch (_) { /* sin disco: la sesión sigue funcionando */ }
 }
 function cleanupFiles(sid) {
@@ -737,6 +737,7 @@ async function rediscoverSessions() {
     if (!m || !m.sid || sessions.has(m.sid)) return;
     if (!fs.existsSync(sockPath(m.sid)) || !pidAlive(m.pid)) { cleanupFiles(m.sid); return; }
     const s = newSessionState(m.sid, m.pid, m.meta || {}, m.created || Date.now());
+    if (m.cols) { s.cols = m.cols; s.rows = m.rows; } // tamaño guardado (el celular lee los menús con el mismo)
     s.initSent = true;
     sessions.set(m.sid, s);
     try {
@@ -1217,7 +1218,9 @@ const ops = {
   },
   'session.resize': ({ sid, cols, rows }) => {
     const s = getSession(sid);
+    const changedSize = s.cols !== (cols | 0) || s.rows !== (rows | 0);
     s.cols = cols | 0; s.rows = rows | 0; // el celular lee los menús de claude con una terminal del mismo tamaño
+    if (changedSize) { saveMeta(s); remote.forward({ ev: 'size', sid, cols: s.cols, rows: s.rows }); } // se guarda (sobrevive a reiniciar el bridge) y el celular ajusta su terminal
     if (s.alive && s.sock && !s.sock.destroyed) s.sock.write(frame('R', `${rows | 0} ${cols | 0}`));
     return true;
   },
@@ -1792,6 +1795,10 @@ const ops = {
   'remote.rename': ({ id, name }) => remote.rename(String(id || ''), name),
   /** Ajustes del celular (sección «Móvil»): {keepAwake}. Se aplican en los celulares conectados. → los ajustes */
   'remote.mobile': (patch = {}) => remote.setMobile(patch),
+  /** La UI disparó una alerta (módulo Alertas): se muestra también en los celulares. {alert: {id, icon, title, desc, mode, late, snooze, when, session}} → {sent} */
+  'remote.alert': ({ alert }) => remote.pushAlert(alert),
+  /** La alerta se atendió en la laptop: los celulares la cierran. */
+  'remote.alertDone': ({ id }) => remote.alertDone(id),
   // ----- módulo Alertas: la IA puede pedir alertas (frap-alert) si el usuario lo permite -----
   /** {ai, module, allowed, cli, skill} */
   'alerts.status': () => { const f = alerts.readFlag(FRAP_HOME); return { ...f, allowed: f.ai && f.module, cli: alerts.CLI, skill: alerts.skillStatus() }; },

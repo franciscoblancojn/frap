@@ -370,6 +370,10 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
     // mira la sesión: recibe su salida en vivo; lo que escribe llega a la terminal
     const w = await p1b.call('watch', { sid: ai.sid });
     assert.equal(typeof w.buffer, 'string');
+    // si la terminal cambia de tamaño, el celular lo sabe (lee los menús con el mismo tamaño)
+    await client.call('session.resize', { sid: ai.sid, cols: 111, rows: 33 });
+    assert.deepEqual(await p1b.wait((e) => e.ev === 'size' && e.sid === ai.sid).then((e) => [e.cols, e.rows]), [111, 33]);
+    assert.deepEqual(await p1b.call('watch', { sid: ai.sid }).then((x) => [x.cols, x.rows]), [111, 33]);
     await p1b.call('input', { sid: ai.sid, data: 'echo DESDE-EL-CEL\r' });
     await p1b.wait((e) => e.ev === 'out' && e.sid === ai.sid && /DESDE-EL-CEL/.test(e.d));
     await client.waitOutput(ai.sid, /DESDE-EL-CEL/);
@@ -392,13 +396,13 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
     await assert.rejects(p1b.call('upload', { name: 'x', data: '' }), /vacía/);
     await assert.rejects(p1b.call('upload', { name: 'x', data: 'A'.repeat(Math.floor(11.5 * 1024 * 1024)) }), /8 MB/);
     // ajustes del móvil: por defecto mantener la pantalla encendida; la laptop y el celular los cambian (solo esos)
-    assert.deepEqual((await client.call('remote.status')).mobile, { keepAwake: true, sound: true });
-    assert.deepEqual(await p1b.call('mobileGet', {}), { keepAwake: true, sound: true });
+    assert.deepEqual((await client.call('remote.status')).mobile, { keepAwake: true, sound: true, alerts: true });
+    assert.deepEqual(await p1b.call('mobileGet', {}), { keepAwake: true, sound: true, alerts: true });
     await client.call('remote.mobile', { keepAwake: false });
-    assert.deepEqual((await p1b.wait((e) => e.ev === 'mobile' && e.mobile.keepAwake === false)).mobile, { keepAwake: false, sound: true });
-    assert.deepEqual(await p1b.call('mobileSet', { keepAwake: true, sound: false, autoOff: { on: false }, mode: 'remote' }), { keepAwake: true, sound: false });
+    assert.deepEqual((await p1b.wait((e) => e.ev === 'mobile' && e.mobile.keepAwake === false)).mobile, { keepAwake: false, sound: true, alerts: true });
+    assert.deepEqual(await p1b.call('mobileSet', { keepAwake: true, sound: false, autoOff: { on: false }, mode: 'remote' }), { keepAwake: true, sound: false, alerts: true });
     st = await client.call('remote.status');
-    assert.deepEqual([st.mobile, st.autoOff.on, st.mode], [{ keepAwake: true, sound: false }, false, 'local'], 'el celular solo cambia los ajustes de Móvil');
+    assert.deepEqual([st.mobile, st.autoOff.on, st.mode], [{ keepAwake: true, sound: false, alerts: true }, false, 'local'], 'el celular solo cambia los ajustes de Móvil');
     // crear sesiones de IA desde el celular: solo agentes encendidos, en una carpeta que exista, con el lanzador de la laptop
     const stFile = path.join(root, 'cfg', 'state.json');
     const stPrev = fs.existsSync(stFile) ? fs.readFileSync(stFile) : null;
@@ -425,6 +429,18 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
       if (made) await client.call('session.kill', { sid: made.sid }).catch(() => {});
       if (stPrev) fs.writeFileSync(stFile, stPrev); else fs.rmSync(stFile, { force: true });
     }
+    // alertas del módulo Alertas: la laptop las dispara, el celular las ve; lo que hace el celular vuelve a la laptop
+    assert.deepEqual(await client.call('remote.alert', { alert: { id: 'agua', icon: '💧', title: 'Toma agua', mode: 'modal', when: 'cada 1 h' } }), { sent: 1 });
+    const al = (await p1b.wait((e) => e.ev === 'alert' && e.alert.id === 'agua')).alert;
+    assert.deepEqual([al.title, al.mode, al.snooze, al.when], ['Toma agua', 'modal', true, 'cada 1 h']);
+    const back = client.waitFor((e) => e.ev === 'remote-alert' && e.id === 'agua', 3000);
+    await p1b.call('alertAct', { id: 'agua', action: 'snooze', minutes: 5 });
+    assert.deepEqual(await back.then((e) => [e.action, e.minutes]), ['snooze', 5]);
+    await client.call('remote.alertDone', { id: 'agua' });
+    await p1b.wait((e) => e.ev === 'alertDone' && e.id === 'agua');
+    await client.call('remote.mobile', { alerts: false });
+    assert.deepEqual(await client.call('remote.alert', { alert: { id: 'x', title: 'No llega' } }), { sent: 0 }, 'con «Mostrar las alertas» apagado no se envían');
+    await client.call('remote.mobile', { alerts: true });
     // sacar: sale ahora, pero puede volver con el mismo QR
     await client.call('remote.kick', { id: 'dispositivo-0001' });
     assert.match((await p1b.wait((e) => e.ev === 'bye')).reason, /te desconectó/);
@@ -504,6 +520,9 @@ test('remote: al reiniciar el bridge con Remoto encendido se retoma con la misma
   let { b, c } = await start();
   let st = await c.call('remote.start', { mode: 'local', autoOff: { on: false, minutes: 5 } });
   const url = st.url;
+  // una sesión de IA con su tamaño: tras reiniciar, el bridge lo recuerda (lo usa el celular para leer los menús)
+  const sz = await c.call('session.create', { cwd: root, cmd: ['/bin/sh'], meta: { kind: 'claude', projectId: 'p1', title: 'tamaño' } });
+  await c.call('session.resize', { sid: sz.sid, cols: 150, rows: 45 });
   const p = await phone(url, 'telefono-persist-01');
   await p.wait((e) => e.ev === 'pending');
   await c.call('remote.approve', { id: 'telefono-persist-01' });
@@ -517,6 +536,9 @@ test('remote: al reiniciar el bridge con Remoto encendido se retoma con la misma
     assert.equal(st.url, url, 'misma URL y clave: el QR no cambia');
     const p2 = await phone(url, 'telefono-persist-01');
     await p2.wait((e) => e.ev === 'hello'); // aprobado: entra directo
+    const w2 = await new Promise((resolve) => { p2.c.on('message', (raw) => { const x = JSON.parse(raw); if (x.re === 77) resolve(x.data); }); p2.c.send(JSON.stringify({ id: 77, op: 'watch', args: { sid: sz.sid } })); });
+    assert.deepEqual([w2.cols, w2.rows], [150, 45], 'el tamaño de la terminal sobrevive al reinicio');
+    await c.call('session.kill', { sid: sz.sid });
     p2.c.close();
     // apagarlo a mano sí cambia el QR la próxima vez (y ya no se retoma)
     await c.call('remote.stop', {});

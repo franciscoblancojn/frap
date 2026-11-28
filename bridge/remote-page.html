@@ -135,6 +135,13 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 #pick .agent { display: flex; gap: 12px; align-items: center; padding: 14px; font-size: 16px; text-align: left; }
 #pick .ai-ic { width: 26px; text-align: center; font-size: 18px; color: var(--accent); }
 #pick .od { color: var(--fg-2); font-size: 13px; margin: 0; }
+#alarm { position: fixed; inset: 0; z-index: 49; background: rgba(8, 10, 14, .96); display: flex; align-items: center; justify-content: center; padding: 24px; }
+#alarm .acard { width: 100%; max-width: 420px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+#alarm .ic { font-size: 64px; } #alarm h2 { margin: 0; font-size: 24px; } #alarm .ds { color: var(--fg-2); margin: 0; white-space: pre-wrap; }
+#alarm .mt { color: var(--fg-3); font-size: 13px; }
+#alarm .acts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+#alarm .acts button { padding: 14px; font-size: 16px; } #alarm .ok { background: var(--accent); color: #111; border: none; font-weight: 700; }
+#banner.alert { border-left-color: #e0af68; }
 .cfgbtn { background: transparent; border: none; font-size: 18px; padding: 2px 6px; color: var(--fg-2); }
 #cfg { position: fixed; inset: 0; background: rgba(8, 10, 14, .7); z-index: 45; display: flex; align-items: flex-end; }
 #cfg .sheet { width: 100%; background: var(--bg-2); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 14px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
@@ -163,10 +170,12 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 <div id="toast" class="hidden"></div>
 <div id="banner" class="hidden"></div>
 <div id="pick" class="hidden"><div class="sheet"></div></div>
+<div id="alarm" class="hidden"></div>
 <div id="cfg" class="hidden"><div class="sheet">
   <div class="sh-head"><b>Ajustes del móvil</b><span class="grow"></span><button id="cfgclose">✕</button></div>
   <label class="opt"><span class="ot"><b>Mantener la pantalla encendida</b><span class="od">Evita que el teléfono se suspenda mientras FRAP está abierto (para no cortar un mensaje o un dictado a mitad).</span></span><input type="checkbox" id="optawake"></label>
   <div id="awakest" class="ost"></div>
+  <label class="opt"><span class="ot"><b>Mostrar las alertas</b><span class="od">Las del módulo Alertas de la laptop (p. ej. «Toma agua»): suenan y se ven aquí.</span></span><input type="checkbox" id="optalerts"></label>
   <label class="opt"><span class="ot"><b>Sonido de notificaciones</b><span class="od">Suena (y vibra) cuando una sesión termina o necesita tu permiso.</span></span><input type="checkbox" id="optsound"></label>
   <p class="od">Estos ajustes también se cambian en la laptop: ⚙ Ajustes → Móvil.</p>
 </div></div>
@@ -368,6 +377,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     const el = $('#awakest'); if (!el) return;
     $('#optawake').checked = !!MOBILE.keepAwake;
     $('#optsound').checked = MOBILE.sound !== false;
+    $('#optalerts').checked = MOBILE.alerts !== false;
     const t = !MOBILE.keepAwake ? ['', 'Apagado: el teléfono se suspende como siempre.'] : awake.how === 'lock' ? ['ok', '✓ Activo: la pantalla no se apagará mientras FRAP esté abierto.'] : awake.how === 'video' ? ['ok', '✓ Activo (respaldo): debería mantener la pantalla encendida. En modo Wi-Fi no todos los teléfonos lo respetan; en modo túnel es seguro.'] : ['warn', '⚠ Este navegador no lo permite en modo Wi-Fi (página http). Funciona en modo túnel (https).'];
     el.className = 'ost ' + t[0]; el.textContent = t[1];
   }
@@ -378,6 +388,9 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   $('#cfgbtn').addEventListener('click', () => { awakeStatus(); $('#cfg').classList.remove('hidden'); });
   $('#cfgclose').addEventListener('click', () => $('#cfg').classList.add('hidden'));
   $('#cfg').addEventListener('click', (e) => { if (e.target.id === 'cfg') $('#cfg').classList.add('hidden'); });
+  $('#optalerts').addEventListener('change', async (e) => {
+    try { MOBILE = await call('mobileSet', { alerts: e.target.checked }); } catch (err) { toast(err.message); }
+  });
   $('#optsound').addEventListener('change', async (e) => {
     try { MOBILE = await call('mobileSet', { sound: e.target.checked }); } catch (err) { toast(err.message); }
     if (MOBILE.sound) chime(false); // para escuchar cómo suena
@@ -408,10 +421,50 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   let bannerT = null;
   function banner(kind, title, text, onTap) {
     const el = $('#banner');
-    fill(el, h('span', { style: 'font-size:20px' }, kind === 'wait' ? '⚠' : '✓'), h('div', { class: 'bt' }, h('b', title), text ? h('span', text) : null), h('button', { onclick: (e) => { e.stopPropagation(); el.classList.add('hidden'); } }, '✕'));
-    el.className = kind === 'wait' ? 'wait' : '';
+    fill(el, h('span', { style: 'font-size:20px' }, kind === 'wait' ? '⚠' : kind === 'alert' ? '⏰' : '✓'), h('div', { class: 'bt' }, h('b', title), text ? h('span', text) : null), h('button', { onclick: (e) => { e.stopPropagation(); el.classList.add('hidden'); } }, '✕'));
+    el.className = kind === 'wait' ? 'wait' : kind === 'alert' ? 'alert' : '';
     el.onclick = () => { el.classList.add('hidden'); if (onTap) onTap(); };
-    clearTimeout(bannerT); bannerT = setTimeout(() => el.classList.add('hidden'), kind === 'wait' ? 15000 : 7000);
+    clearTimeout(bannerT); bannerT = setTimeout(() => el.classList.add('hidden'), kind === 'wait' ? 15000 : kind === 'alert' ? 12000 : 7000);
+  }
+  // ---------- alertas del módulo Alertas (se disparan en la laptop) ----------
+  const alarmQ = [];
+  function onAlert(a) {
+    if (MOBILE.alerts === false) return;
+    chime(a.mode === 'modal');
+    if (a.mode !== 'modal') {
+      banner('alert', `${a.icon} ${a.title}${a.late ? ' (atrasada)' : ''}`, a.desc || a.when || '', null);
+      return;
+    }
+    alarmQ.push(a);
+    if (alarmQ.length === 1) renderAlarmM();
+  }
+  function renderAlarmM() {
+    const root = $('#alarm');
+    const a = alarmQ[0];
+    if (!a) { root.classList.add('hidden'); return; }
+    const act = (action, minutes) => { call('alertAct', { id: a.id, action, minutes }).catch(() => {}); alarmQ.shift(); renderAlarmM(); if (action === 'snooze') toast(`Pospuesta ${minutes} min`); };
+    fill(root, h('div', { class: 'acard' }, h('div', { class: 'ic' }, a.icon), h('h2', a.title), a.desc ? h('p', { class: 'ds' }, a.desc) : null,
+      h('div', { class: 'mt' }, `${a.session ? `🤖 Alerta de la IA · ${a.session.title}` : a.when === 'Vista previa del aviso' ? a.when : a.when ? `Se repite: ${a.when}` : 'Alerta'}${a.late ? ' · llegó atrasada' : ''}${alarmQ.length > 1 ? ` · ${alarmQ.length - 1} más` : ''}`),
+      h('div', { class: 'acts' }, h('button', { class: 'ok', onclick: () => act('done') }, 'Listo'),
+        a.snooze ? h('button', { onclick: () => act('snooze', 5) }, 'Posponer 5 min') : null, a.snooze ? h('button', { onclick: () => act('snooze', 15) }, 'Posponer 15 min') : null)));
+    root.classList.remove('hidden');
+  }
+  function onAlertDone(id) {
+    const i = alarmQ.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    alarmQ.splice(i, 1);
+    if (i === 0) renderAlarmM();
+  }
+
+  /** Respaldo: claude espera tu respuesta pero no se pudo leer su menú. Botones 1 · 2 · 3 · Esc (los manda a la terminal). */
+  function askFallback(msg) {
+    if (chat.fallback) chat.fallback.remove();
+    const press = (k) => { call('input', { sid: chat.sid, data: k }).catch((e) => toast(e.message)); if (chat.fallback) { chat.fallback.remove(); chat.fallback = null; } };
+    chat.fallbackAt = Date.now();
+    chat.fallback = h('div', { class: 'ask' }, h('div', { class: 'at' }, '⚠ Claude espera tu respuesta'), h('div', { class: 'ad' }, msg || 'Necesita un permiso o que elijas una opción.'),
+      h('div', { class: 'ad' }, 'No pude leer las opciones en pantalla. Normalmente: 1 = Sí, 2 = Sí y no volver a preguntar, 3 = No.'),
+      h('div', { class: 'opts' }, ['1', '2', '3'].map((k) => h('button', { onclick: () => press(k) }, k === '1' ? '1. Sí' : k === '2' ? '2. Sí, y no volver a preguntar' : '3. No')), h('button', { onclick: () => press('\x1b') }, 'Esc · Cancelar')));
+    chat.list.append(chat.fallback); chat.list.append(chat.typing); chat.list.scrollTop = chat.list.scrollHeight;
   }
   /** Una sesión terminó o necesita permiso: suena; si no es la que estás viendo, aviso arriba (tocarlo te lleva). */
   function onNotice(m) {
@@ -421,7 +474,12 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     const name = `${icon(m.icon || (s && s.icon))} ${(m.title || (s && s.title) || 'Sesión').replace(/^[^\p{L}\p{N}]+/u, '')}`.trim();
     const wait = m.notice.kind === 'waiting';
     chime(wait);
-    if (view.sid === m.sid && document.visibilityState === 'visible') { call('seen', { sid: m.sid }).catch(() => {}); return; } // ya la estás viendo
+    if (view.sid === m.sid && document.visibilityState === 'visible') {
+      call('seen', { sid: m.sid }).catch(() => {}); // ya la estás viendo
+      // espera permiso: si en 1,5 s no se reconoció el menú en pantalla, tarjeta de respaldo con botones genéricos
+      if (wait) setTimeout(() => { if (view.sid === m.sid && chat.list && !chat.ask) askFallback(m.notice.msg); }, 1500);
+      return;
+    }
     banner(wait ? 'wait' : 'done', `«${name}» ${wait ? 'necesita tu atención' : 'terminó'}`, wait ? (m.notice.msg || 'Espera tu respuesta o un permiso') : 'Toca para ver su respuesta', () => openChat(m.sid));
     try { if (document.visibilityState !== 'visible' && window.Notification && Notification.permission === 'granted') new Notification(`FRAP · ${name} ${wait ? 'necesita tu atención' : 'terminó'}`, { body: m.notice.msg || '', tag: m.sid }); } catch (_) { /* sin notificaciones */ }
     if (!view.sid) render();
@@ -511,9 +569,12 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   function onEvent(m) {
     if (m.ev === 'mobile') { MOBILE = m.mobile || MOBILE; applyMobile(); return; }
     if (m.ev === 'notice') { onNotice(m); return; }
+    if (m.ev === 'alert') { onAlert(m.alert || {}); return; }
+    if (m.ev === 'alertDone') { onAlertDone(m.id); return; }
     if (m.ev === 'sessions') { if (!view.sid) loadState(); }
     if (m.ev === 'msgs') { if (view.tab === 'msgs' && !view.sid) renderMsgs(); else refreshCards(); }
     if (m.ev === 'out' && view.sid === m.sid && chat.term) { chat.lastOut = Date.now(); chat.term.write(m.d); }
+    if (m.ev === 'size' && view.sid === m.sid && chat.term && m.cols && m.rows) { try { chat.term.resize(m.cols, m.rows); } catch (_) { /* tamaño inválido */ } }
     if (m.ev === 'exit' && view.sid === m.sid) { chat.list && chat.list.append(h('div', { class: 'note' }, 'La sesión terminó.')); }
   }
   function render() {
@@ -747,6 +808,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
         L.append(chat.ask); L.append(chat.typing); L.scrollTop = L.scrollHeight;
       }
     }
+    if (chat.fallback && (chat.ask || (Date.now() - chat.lastOut < 300 && Date.now() - (chat.fallbackAt || 0) > 4000))) { chat.fallback.remove(); chat.fallback = null; }
     const busy = Date.now() - chat.lastOut < 1500 && !chat.ask;
     if (busy === chat.typing.classList.contains('hidden')) { const atB = L.scrollHeight - L.scrollTop - L.clientHeight < 80; chat.typing.classList.toggle('hidden', !busy); if (atB) L.scrollTop = L.scrollHeight; }
     // línea de estado y procesos en segundo plano
