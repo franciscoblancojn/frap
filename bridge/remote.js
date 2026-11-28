@@ -46,7 +46,14 @@ function loadCfg() {
     names: d.names && typeof d.names === 'object' ? d.names : {},
     // encendido en curso: al reiniciar el bridge se retoma con la misma clave y el mismo puerto (mismo QR en Wi-Fi)
     active: d.active && typeof d.active === 'object' && /^[\w-]{20,}$/.test(String(d.active.key || '')) ? d.active : null,
+    // ajustes del celular (sección «Móvil»): también se cambian desde el propio celular
+    mobile: normMobile(d.mobile),
   };
+}
+const MOBILE_DEFAULTS = { keepAwake: true, sound: true }; // mantener la pantalla encendida; sonido al terminar o pedir permiso una sesión
+function normMobile(m) {
+  const src = m && typeof m === 'object' ? m : {};
+  return Object.fromEntries(Object.keys(MOBILE_DEFAULTS).map((k) => [k, src[k] !== undefined ? !!src[k] : MOBILE_DEFAULTS[k]]));
 }
 function saveCfg(c) {
   fs.mkdirSync(deps.frapHome, { recursive: true, mode: 0o700 });
@@ -76,6 +83,7 @@ function status() {
     pending: [...R.clients.values()].filter((cl) => cl.pending).map((cl) => ({ ...cl.device, name: name(cl.device.id, cl.device.label), since: cl.since })),
     blocked: c.blocked.map((b) => ({ ...b, name: name(b.id, b.label) })),
     approved: c.approved.map((b) => ({ ...b, name: name(b.id, b.label), online: R.clients.has(b.id) && !R.clients.get(b.id).pending })),
+    mobile: c.mobile,
     lan: lanIp(),
   };
 }
@@ -193,8 +201,18 @@ function approve(id) {
   return status();
 }
 function welcome(cl) {
-  cl.conn.send(JSON.stringify({ ev: 'hello', device: { id: cl.device.id, label: cl.device.label }, autoOff: loadCfg().autoOff }));
+  cl.conn.send(JSON.stringify({ ev: 'hello', device: { id: cl.device.id, label: cl.device.label }, autoOff: loadCfg().autoOff, mobile: loadCfg().mobile }));
   if (deps) deps.notify({ ev: 'remote', status: status(), joined: { id: cl.device.id, label: cl.device.label, name: loadCfg().names[cl.device.id] || cl.device.label } });
+}
+/** Ajustes del celular (solo las claves de la sección «Móvil»); se avisan a los celulares conectados. */
+function setMobile(patch) {
+  const c = loadCfg();
+  const p = patch && typeof patch === 'object' ? patch : {};
+  c.mobile = normMobile({ ...c.mobile, ...Object.fromEntries(Object.keys(MOBILE_DEFAULTS).filter((k) => p[k] !== undefined).map((k) => [k, p[k]])) });
+  saveCfg(c);
+  for (const cl of R.clients.values()) if (!cl.pending) { try { cl.conn.send(JSON.stringify({ ev: 'mobile', mobile: c.mobile })); } catch (_) { /* cerrado */ } }
+  changed();
+  return c.mobile;
 }
 /** Quitar la aprobación: si está conectado sale, y la próxima vez tendrá que pedirla otra vez. */
 function revoke(id) {
@@ -365,6 +383,9 @@ function handle(cl, op, a) {
     }
     case 'taskOutput': return deps.taskOutput(String(a.file || ''));
     case 'upload': return saveUpload(a);
+    case 'seen': { const ss = agentSession(String(a.sid || '')); deps.seen(ss.sid); return true; } // abrió la sesión: el aviso queda visto
+    case 'mobileGet': return loadCfg().mobile;
+    case 'mobileSet': return setMobile(a); // solo los ajustes de la sección «Móvil»
     case 'msgs': return { mensajes: deps.messages.list() };
     case 'msgSave': {
       // solo marcar enviado / pendiente y «copiado»
@@ -423,11 +444,16 @@ function forward(msg) {
   for (const cl of R.clients.values()) {
     if (cl.pending) continue;
     if (msg.ev === 'out' || msg.ev === 'exit') { if (cl.watch.has(msg.sid)) cl.conn.send(JSON.stringify(msg)); }
-    else if (msg.ev === 'sessions' || msg.ev === 'notice' || msg.ev === 'msgs') cl.conn.send(JSON.stringify({ ev: msg.ev, sid: msg.sid }));
+    else if (msg.ev === 'notice') {
+      // terminó / espera permiso: el celular suena y avisa arriba (con el nombre de la sesión)
+      const ss = deps.sessions().find((x) => x.sid === msg.sid);
+      const m = (ss && ss.meta) || {};
+      cl.conn.send(JSON.stringify({ ev: 'notice', sid: msg.sid, notice: msg.notice || null, title: (m.named && m.title) || m.title || '', icon: m.icon || '' }));
+    } else if (msg.ev === 'sessions' || msg.ev === 'msgs') cl.conn.send(JSON.stringify({ ev: msg.ev, sid: msg.sid }));
   }
 }
 
 module.exports = {
-  init: (d) => { deps = d; }, status, start, stop, config, kick, block, unblock, approve, revoke, resume, rename, forward, handle, lanIp,
+  init: (d) => { deps = d; }, status, start, stop, config, kick, block, unblock, approve, revoke, resume, rename, setMobile, forward, handle, lanIp,
   _state: R,
 };

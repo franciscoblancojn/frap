@@ -436,7 +436,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -6194,6 +6194,7 @@
   }
   function readerClose(t) {
     const r = t.reader;
+    speakStop();
     clearTimeout(r.timer);
     if (r.el) r.el.classList.add('hidden');
     if (t.sid === state.activeSid) setTimeout(() => t.term.focus(), 0);
@@ -6320,7 +6321,10 @@
         L.append(h('div.tr-user', h('div.tr-who', `Tú${it.ts ? ` · ${new Date(it.ts).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}` : ''}`), h('div.tr-text', it.text)));
         continue;
       }
-      L.append(h('div.tr-ai.md-body', mdBlocks(it.text, dir)));
+      const box = h('div.tr-ai.md-body', mdBlocks(it.text, dir));
+      const sp = h('button.icon.mini.tr-speak', { title: 'Leer en voz', onclick: () => speakToggle(sp, it.text) }, '🔊');
+      box.prepend(sp);
+      L.append(box);
     }
     // las pendientes (lo que escribiste) siempre al final, y debajo el «escribiendo…»
     for (const p of r.pending || []) L.append(p.el);
@@ -6524,6 +6528,69 @@
       if (atBottom) L.scrollTop = L.scrollHeight;
     }
   }, 400);
+  // ---------- 🔊 lectura en voz de los mensajes de la IA (síntesis del navegador, sin internet) ----------
+  /** Markdown → texto para leer: sin símbolos; enlaces y bloques de código nombrados, tablas fila por fila. */
+  function speechText(md) {
+    return String(md || '')
+      .replace(/```[\s\S]*?```/g, ' (bloque de código) ')
+      .replace(/^[ \t]*\|?[ \t]*:?-{2,}.*$/gm, '')
+      .replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_, row) => `${row.split('|').map((c) => c.trim()).filter(Boolean).join(', ')}.`)
+      .replace(/!?\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, 'enlace')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*|__|~~|^#{1,6}[ \t]+|^[ \t]*>[ \t]?/gm, '')
+      .replace(/(^|\s)[*_]([^*_\n]+)[*_](?=\s|[.,;:!?]|$)/g, '$1$2')
+      .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.+?)[ \t]*$/gm, (_, it) => (/[.,;:!?]$/.test(it) ? it : `${it}.`))
+      .replace(/[│╌─━•·→←]/g, ' ')
+      .replace(/^(#{0}.+[^.,;:!?\s])[ \t]*$/gm, '$1.').replace(/\n+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  /** Frases de hasta ~220 caracteres (Chrome corta las lecturas muy largas). */
+  function speechChunks(text) {
+    const out = [];
+    for (const sent of text.match(/[^.!?¿¡]+[.!?]*|\S+/g) || []) {
+      let s2 = sent.trim();
+      while (s2.length > 220) { const cut = s2.lastIndexOf(' ', 220) > 80 ? s2.lastIndexOf(' ', 220) : 220; out.push(s2.slice(0, cut)); s2 = s2.slice(cut).trim(); }
+      if (!s2) continue;
+      if (out.length && (out[out.length - 1] + ' ' + s2).length <= 220) out[out.length - 1] += ` ${s2}`; else out.push(s2);
+    }
+    return out;
+  }
+  let speakBtn = null;
+  function speakVoice() {
+    const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+    const es = vs.filter((v) => /^es/i.test(v.lang));
+    return es.find((v) => /es[-_]CO/i.test(v.lang)) || es.find((v) => /es[-_](MX|US|419)/i.test(v.lang)) || es.find((v) => /es[-_]ES/i.test(v.lang)) || es[0] || null;
+  }
+  function speakStop() {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (speakBtn) { speakBtn.textContent = '🔊'; speakBtn.classList.remove('on'); speakBtn.title = 'Leer en voz'; }
+    speakBtn = null;
+  }
+  /** Lee el texto; el botón pasa a ⏹ (otro clic lo detiene). Si ya leía otro mensaje, se calla. */
+  function speakToggle(btn, md) {
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') { toast('Este navegador no puede leer en voz'); return; }
+    const was = speakBtn === btn;
+    speakStop();
+    if (was) return;
+    const parts = speechChunks(speechText(md));
+    if (!parts.length) return;
+    speakBtn = btn;
+    btn.textContent = '⏹'; btn.classList.add('on'); btn.title = 'Detener la lectura';
+    const voice = speakVoice();
+    parts.forEach((p, i) => {
+      const u = new SpeechSynthesisUtterance(p);
+      u.lang = voice ? voice.lang : 'es-ES';
+      if (voice) { try { u.voice = voice; } catch (_) { /* voz no válida: la del idioma */ } }
+      u.rate = 1.05;
+      if (i === parts.length - 1) u.onend = () => { if (speakBtn === btn) speakStop(); };
+      u.onerror = () => { if (speakBtn === btn) speakStop(); };
+      speechSynthesis.speak(u);
+    });
+  }
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => {}; // carga las voces (Chrome las trae tarde)
+
   function readerToolBody(tool) {
     if (!tool.body) { tool.body = h('div.tr-tbody'); tool.el.append(tool.body); }
     tool.body.replaceChildren(
@@ -9635,6 +9702,7 @@
   // Ajustes
   // ======================================================================
   function openSettings() {
+    if (!remoteInfo && Bridge.ready && rtabOn('remote') && !openSettings.loading) { openSettings.loading = true; Bridge.call('remote.status').then((r) => { remoteInfo = r; }).catch(() => {}).finally(() => { openSettings(); openSettings.loading = false; }); return; }
     const s = state.settings;
     const font = h('input', { type: 'number', min: 9, max: 24, value: s.fontSize });
     const editor = h('input.mono', { value: s.editor || 'frap', placeholder: 'frap' });
@@ -9643,6 +9711,12 @@
     pmode.value = s.pageMode || 'tab';
     const port = h('input', { type: 'number', min: 1, max: 65535, value: conn.port });
     const token = h('input', { type: 'password', value: conn.token, autocomplete: 'off' });
+    // Móvil (módulo Remoto): se guarda en el bridge, así el celular también lo cambia
+    const mob = (remoteInfo && remoteInfo.mobile) || { keepAwake: true };
+    const keepAwake = h('input', { type: 'checkbox' });
+    keepAwake.checked = mob.keepAwake !== false;
+    const mobSound = h('input', { type: 'checkbox' });
+    mobSound.checked = mob.sound !== false;
     const launchers = AGENT_TOOLS.map((k) => {
       const l = s.launchers[k];
       return { k, cmd: h('input.mono', { value: l.cmd }), add: h('input.mono', { value: l.addDir, placeholder: '(sin soporte)' }) };
@@ -9660,6 +9734,7 @@
       conn.token = token.value.trim();
       storeSet('frap.conn', conn);
       save();
+      if (Bridge.ready && (keepAwake.checked !== (mob.keepAwake !== false) || mobSound.checked !== (mob.sound !== false))) Bridge.call('remote.mobile', { keepAwake: keepAwake.checked, sound: mobSound.checked }).then((m) => { if (remoteInfo) remoteInfo.mobile = m; }).catch((e) => toast(`Móvil: ${e.message}`, 'err'));
       modalClose(true);
       if (reconnect) Bridge.connect();
       toast('Ajustes guardados', 'ok');
@@ -9677,6 +9752,9 @@
         h('div.field-row', { style: 'align-items:center' },
           h('span.muted.grow', `Elige qué botones y pestañas se ven en cada panel: ${MODULE_LIST.filter((m) => modOn(m.key)).length} de ${MODULE_LIST.length} activados.`),
           h('button', { onclick: () => { modalClose(true); openModules(); } }, '🧩 Personalizar módulos…')),
+        h('h4', { style: 'margin:8px 0 0' }, '📱 Móvil'),
+        h('label.settings-opt', keepAwake, h('span', h('b', 'Mantener la pantalla encendida'), h('span.muted', ' — con FRAP abierto desde el QR (pestaña Remoto), el teléfono no se suspende, para no cortar un mensaje o un dictado a mitad. También se cambia desde el ⚙ del teléfono. Seguro en modo túnel; en modo Wi-Fi depende del teléfono.'))),
+        h('label.settings-opt', mobSound, h('span', h('b', 'Sonido de notificaciones'), h('span.muted', ' — el teléfono suena (y vibra) cuando una sesión termina o necesita tu permiso; si estás en otra sesión, además avisa arriba. Con FRAP al frente; en segundo plano el navegador del teléfono lo congela.'))),
         h('h4', { style: 'margin:8px 0 0' }, 'Lanzadores'),
         h('p.muted', { style: 'margin:0' }, 'Comando que se escribe en una shell nueva. La primera carpeta del proyecto es el cwd; las demás se pasan con el flag de "carpeta extra".'),
         ...launchers.map((l) => h('div.field-row',

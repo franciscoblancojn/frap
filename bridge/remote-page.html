@@ -55,6 +55,9 @@ main { flex: 1; min-height: 0; overflow-y: auto; }
 .ai th, .ai td { border: 1px solid var(--line); padding: 4px 8px; }
 .ai ul, .ai ol { padding-left: 1.3em; margin: .4em 0; }
 .ai a { color: var(--accent); }
+.ai { position: relative; padding-right: 44px; }
+.ai .speak { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 15px; background: var(--bg-3); }
+.ai .speak.on { border-color: var(--accent); background: #1f2b47; }
 .tools { display: flex; flex-direction: column; gap: 2px; }
 details.tool > summary { list-style: none; display: flex; gap: 6px; align-items: center; font: 12px var(--mono); color: var(--fg-2); padding: 3px 4px; white-space: nowrap; overflow: hidden; }
 details.tool > summary::-webkit-details-marker { display: none; }
@@ -115,6 +118,21 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 #off .big { font-size: 46px; }
 #off h2 { margin: 0; }
 #off p { color: var(--fg-2); margin: 0; max-width: 420px; }
+#banner { position: fixed; left: 10px; right: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 48; background: var(--bg-3); border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 12px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.5); display: flex; gap: 10px; align-items: center; }
+#banner.wait { border-left-color: var(--warn); }
+#banner .bt { flex: 1; } #banner .bt b { display: block; } #banner .bt span { color: var(--fg-2); font-size: 13px; }
+.sess .nb { font-size: 11px; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+.sess .nb.done { background: #1d2a17; color: var(--ok); } .sess .nb.wait { background: #2b2414; color: var(--warn); }
+.cfgbtn { background: transparent; border: none; font-size: 18px; padding: 2px 6px; color: var(--fg-2); }
+#cfg { position: fixed; inset: 0; background: rgba(8, 10, 14, .7); z-index: 45; display: flex; align-items: flex-end; }
+#cfg .sheet { width: 100%; background: var(--bg-2); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 14px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+#cfg .sh-head { display: flex; align-items: center; } #cfg .grow { flex: 1; }
+#cfg .opt { display: flex; gap: 12px; align-items: center; }
+#cfg .ot { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+#cfg .od { color: var(--fg-2); font-size: 13px; margin: 0; }
+#cfg input[type=checkbox] { width: 46px; height: 26px; accent-color: var(--ok); }
+#cfg .ost { font-size: 13px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
+#cfg .ost.ok { color: var(--ok); } #cfg .ost.warn { color: var(--warn); }
 #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--bg-3); border: 1px solid var(--line); border-radius: 20px; padding: 8px 16px; font-size: 13px; z-index: 40; }
 </style>
 </head>
@@ -125,11 +143,20 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     <span class="grow"></span>
     <span id="timer" title="Se apaga solo sin uso"></span>
     <div class="tabs"><button data-tab="sess" class="on">Sesiones</button><button data-tab="msgs">Mensajes</button></div>
+    <button id="cfgbtn" class="cfgbtn" title="Ajustes del móvil">⚙</button>
   </header>
   <main id="main"></main>
 </div>
 <div id="off" class="hidden"><div class="big">📴</div><h2>Desconectado</h2><p id="offmsg"></p><button id="retry" class="hidden">Reintentar</button></div>
 <div id="toast" class="hidden"></div>
+<div id="banner" class="hidden"></div>
+<div id="cfg" class="hidden"><div class="sheet">
+  <div class="sh-head"><b>Ajustes del móvil</b><span class="grow"></span><button id="cfgclose">✕</button></div>
+  <label class="opt"><span class="ot"><b>Mantener la pantalla encendida</b><span class="od">Evita que el teléfono se suspenda mientras FRAP está abierto (para no cortar un mensaje o un dictado a mitad).</span></span><input type="checkbox" id="optawake"></label>
+  <div id="awakest" class="ost"></div>
+  <label class="opt"><span class="ot"><b>Sonido de notificaciones</b><span class="od">Suena (y vibra) cuando una sesión termina o necesita tu permiso.</span></span><input type="checkbox" id="optsound"></label>
+  <p class="od">Estos ajustes también se cambian en la laptop: ⚙ Ajustes → Móvil.</p>
+</div></div>
 <script src="/vendor/xterm.js"></script>
 <script>
 (function () {
@@ -232,6 +259,161 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     .replace(/\u0001/g, '*').replace(/~~(.+?)~~/g, '~$1~')
     .replace(/!?\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (_, t, u) => (t === u ? u : `${t} (${u})`)))).join('');
 
+  // ---------- 🔊 lectura en voz de los mensajes de la IA (síntesis del navegador, sin internet) ----------
+  /** Markdown → texto para leer: sin símbolos; enlaces y bloques de código nombrados, tablas fila por fila. */
+  function speechText(md) {
+    return String(md || '')
+      .replace(/```[\s\S]*?```/g, ' (bloque de código) ')
+      .replace(/^[ \t]*\|?[ \t]*:?-{2,}.*$/gm, '')
+      .replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_, row) => `${row.split('|').map((c) => c.trim()).filter(Boolean).join(', ')}.`)
+      .replace(/!?\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, 'enlace')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*|__|~~|^#{1,6}[ \t]+|^[ \t]*>[ \t]?/gm, '')
+      .replace(/(^|\s)[*_]([^*_\n]+)[*_](?=\s|[.,;:!?]|$)/g, '$1$2')
+      .replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.+?)[ \t]*$/gm, (_, it) => (/[.,;:!?]$/.test(it) ? it : `${it}.`))
+      .replace(/[│╌─━•·→←]/g, ' ')
+      .replace(/^(#{0}.+[^.,;:!?\s])[ \t]*$/gm, '$1.').replace(/\n+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  /** Frases de hasta ~220 caracteres (Chrome corta las lecturas muy largas). */
+  function speechChunks(text) {
+    const out = [];
+    for (const sent of text.match(/[^.!?¿¡]+[.!?]*|\S+/g) || []) {
+      let s2 = sent.trim();
+      while (s2.length > 220) { const cut = s2.lastIndexOf(' ', 220) > 80 ? s2.lastIndexOf(' ', 220) : 220; out.push(s2.slice(0, cut)); s2 = s2.slice(cut).trim(); }
+      if (!s2) continue;
+      if (out.length && (out[out.length - 1] + ' ' + s2).length <= 220) out[out.length - 1] += ` ${s2}`; else out.push(s2);
+    }
+    return out;
+  }
+  let speakBtn = null;
+  function speakVoice() {
+    const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+    const es = vs.filter((v) => /^es/i.test(v.lang));
+    return es.find((v) => /es[-_]CO/i.test(v.lang)) || es.find((v) => /es[-_](MX|US|419)/i.test(v.lang)) || es.find((v) => /es[-_]ES/i.test(v.lang)) || es[0] || null;
+  }
+  function speakStop() {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (speakBtn) { speakBtn.textContent = '🔊'; speakBtn.classList.remove('on'); speakBtn.title = 'Leer en voz'; }
+    speakBtn = null;
+  }
+  /** Lee el texto; el botón pasa a ⏹ (otro clic lo detiene). Si ya leía otro mensaje, se calla. */
+  function speakToggle(btn, md) {
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') { toast('Este navegador no puede leer en voz'); return; }
+    const was = speakBtn === btn;
+    speakStop();
+    if (was) return;
+    const parts = speechChunks(speechText(md));
+    if (!parts.length) return;
+    speakBtn = btn;
+    btn.textContent = '⏹'; btn.classList.add('on'); btn.title = 'Detener la lectura';
+    const voice = speakVoice();
+    parts.forEach((p, i) => {
+      const u = new SpeechSynthesisUtterance(p);
+      u.lang = voice ? voice.lang : 'es-ES';
+      if (voice) { try { u.voice = voice; } catch (_) { /* voz no válida: la del idioma */ } }
+      u.rate = 1.05;
+      if (i === parts.length - 1) u.onend = () => { if (speakBtn === btn) speakStop(); };
+      u.onerror = () => { if (speakBtn === btn) speakStop(); };
+      speechSynthesis.speak(u);
+    });
+  }
+  if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => {}; // carga las voces (Chrome las trae tarde)
+
+  // ---------- ajustes del móvil: mantener la pantalla encendida ----------
+  // Wake Lock (solo en https: modo túnel); en http (Wi-Fi) se intenta el respaldo de un video invisible en bucle.
+  let MOBILE = { keepAwake: true };
+  const awake = { lock: null, video: null, how: '' };
+  async function awakeOn() {
+    if (navigator.wakeLock && window.isSecureContext) {
+      try { if (!awake.lock) { awake.lock = await navigator.wakeLock.request('screen'); awake.lock.addEventListener('release', () => { awake.lock = null; }); } awake.how = 'lock'; awakeStatus(); return; } catch (_) { /* sin permiso: respaldo */ }
+    }
+    try {
+      if (!awake.video) {
+        const cv = document.createElement('canvas'); cv.width = 2; cv.height = 2;
+        const g = cv.getContext('2d'); let k = 0;
+        awake.tick = setInterval(() => { g.fillStyle = (k++ % 2) ? '#000' : '#010101'; g.fillRect(0, 0, 2, 2); }, 1000);
+        const v = h('video', { muted: true, playsinline: true, loop: true, style: 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0' });
+        v.muted = true; v.srcObject = cv.captureStream(1);
+        document.body.append(v); awake.video = v;
+      }
+      await awake.video.play();
+      awake.how = 'video';
+    } catch (_) { awake.how = 'none'; }
+    awakeStatus();
+  }
+  function awakeOff() {
+    if (awake.lock) { awake.lock.release().catch(() => {}); awake.lock = null; }
+    if (awake.video) { awake.video.pause(); awake.video.remove(); awake.video = null; clearInterval(awake.tick); }
+    awake.how = '';
+    awakeStatus();
+  }
+  function applyMobile() { if (MOBILE.keepAwake && ready) awakeOn(); else awakeOff(); }
+  function awakeStatus() {
+    const el = $('#awakest'); if (!el) return;
+    $('#optawake').checked = !!MOBILE.keepAwake;
+    $('#optsound').checked = MOBILE.sound !== false;
+    const t = !MOBILE.keepAwake ? ['', 'Apagado: el teléfono se suspende como siempre.'] : awake.how === 'lock' ? ['ok', '✓ Activo: la pantalla no se apagará mientras FRAP esté abierto.'] : awake.how === 'video' ? ['ok', '✓ Activo (respaldo): debería mantener la pantalla encendida. En modo Wi-Fi no todos los teléfonos lo respetan; en modo túnel es seguro.'] : ['warn', '⚠ Este navegador no lo permite en modo Wi-Fi (página http). Funciona en modo túnel (https).'];
+    el.className = 'ost ' + t[0]; el.textContent = t[1];
+  }
+  // al volver a la app el sistema suelta el bloqueo: se pide otra vez
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyMobile(); });
+  // algunos navegadores solo dejan reproducir el respaldo tras un toque
+  document.addEventListener('touchend', () => { if (MOBILE.keepAwake && awake.how !== 'lock' && (!awake.video || awake.video.paused)) awakeOn(); }, { passive: true });
+  $('#cfgbtn').addEventListener('click', () => { awakeStatus(); $('#cfg').classList.remove('hidden'); });
+  $('#cfgclose').addEventListener('click', () => $('#cfg').classList.add('hidden'));
+  $('#cfg').addEventListener('click', (e) => { if (e.target.id === 'cfg') $('#cfg').classList.add('hidden'); });
+  $('#optsound').addEventListener('change', async (e) => {
+    try { MOBILE = await call('mobileSet', { sound: e.target.checked }); } catch (err) { toast(err.message); }
+    if (MOBILE.sound) chime(false); // para escuchar cómo suena
+  });
+  $('#optawake').addEventListener('change', async (e) => {
+    try { MOBILE = await call('mobileSet', { keepAwake: e.target.checked }); } catch (err) { toast(err.message); }
+    applyMobile();
+  });
+
+  // ---------- notificaciones: sonido, vibración y aviso arriba ----------
+  let audioCtx = null;
+  // los navegadores del celular solo dejan sonar después de un toque: se prepara en el primero
+  document.addEventListener('touchstart', () => { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (_) { /* sin audio */ } }, { passive: true });
+  function chime(strong) {
+    if (MOBILE.sound === false) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const notes = strong ? [988, 1319, 988, 1319] : [880, 1175];
+      notes.forEach((f, i) => {
+        const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); const t0 = audioCtx.currentTime + i * 0.18;
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.17);
+        o.connect(g).connect(audioCtx.destination); o.start(t0); o.stop(t0 + 0.18);
+      });
+    } catch (_) { /* sin audio */ }
+    try { if (navigator.vibrate) navigator.vibrate(strong ? [120, 80, 120] : 90); } catch (_) { /* sin vibración */ }
+  }
+  let bannerT = null;
+  function banner(kind, title, text, onTap) {
+    const el = $('#banner');
+    fill(el, h('span', { style: 'font-size:20px' }, kind === 'wait' ? '⚠' : '✓'), h('div', { class: 'bt' }, h('b', title), text ? h('span', text) : null), h('button', { onclick: (e) => { e.stopPropagation(); el.classList.add('hidden'); } }, '✕'));
+    el.className = kind === 'wait' ? 'wait' : '';
+    el.onclick = () => { el.classList.add('hidden'); if (onTap) onTap(); };
+    clearTimeout(bannerT); bannerT = setTimeout(() => el.classList.add('hidden'), kind === 'wait' ? 15000 : 7000);
+  }
+  /** Una sesión terminó o necesita permiso: suena; si no es la que estás viendo, aviso arriba (tocarlo te lleva). */
+  function onNotice(m) {
+    const s = ST.sessions.find((x) => x.sid === m.sid);
+    if (s) s.notice = m.notice;
+    if (!m.notice) { if (!view.sid) render(); return; }
+    const name = `${icon(m.icon || (s && s.icon))} ${(m.title || (s && s.title) || 'Sesión').replace(/^[^\p{L}\p{N}]+/u, '')}`.trim();
+    const wait = m.notice.kind === 'waiting';
+    chime(wait);
+    if (view.sid === m.sid && document.visibilityState === 'visible') { call('seen', { sid: m.sid }).catch(() => {}); return; } // ya la estás viendo
+    banner(wait ? 'wait' : 'done', `«${name}» ${wait ? 'necesita tu atención' : 'terminó'}`, wait ? (m.notice.msg || 'Espera tu respuesta o un permiso') : 'Toca para ver su respuesta', () => openChat(m.sid));
+    try { if (document.visibilityState !== 'visible' && window.Notification && Notification.permission === 'granted') new Notification(`FRAP · ${name} ${wait ? 'necesita tu atención' : 'terminó'}`, { body: m.notice.msg || '', tag: m.sid }); } catch (_) { /* sin notificaciones */ }
+    if (!view.sid) render();
+  }
+
   // ---------- conexión ----------
   const hk = (location.hash.match(/k=([\w-]+)/) || [])[1];
   if (hk) { try { sessionStorage.setItem('frap.remote.key', hk); } catch (_) { /* sin storage */ } history.replaceState(null, '', location.pathname); }
@@ -260,6 +442,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     $('#dot').classList.remove('on');
   }
   function offline(msg, canRetry) {
+    awakeOff();
     $('#off .big').textContent = '📴';
     $('#off h2').textContent = 'Desconectado';
     $('#offmsg').textContent = msg;
@@ -282,7 +465,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     sock.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.re != null) { const p = pend.get(m.re); if (p) { pend.delete(m.re); m.ok ? p.resolve(m.data) : p.reject(new Error(m.error)); } return; }
-      if (m.ev === 'hello') { ready = true; retries = 0; lostAt = 0; $('#off').classList.add('hidden'); $('#dot').classList.add('on'); loadState(); ping(); if (view.sid) openChat(view.sid, true); return; }
+      if (m.ev === 'hello') { ready = true; retries = 0; lostAt = 0; if (m.mobile) MOBILE = m.mobile; applyMobile(); $('#off').classList.add('hidden'); $('#dot').classList.add('on'); loadState(); ping(); if (view.sid) openChat(view.sid, true); return; }
       if (m.ev === 'pending') { ended = false; ready = false; waiting(m.reason); return; }
       if (m.ev === 'bye') { ended = true; ready = false; offline(m.reason || 'El acceso remoto se apagó en la laptop.', false); return; }
       onEvent(m);
@@ -313,7 +496,9 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   }, 1000);
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { view.tab = b.dataset.tab; view.sid = null; stopChat(); document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); render(); });
   function onEvent(m) {
-    if (m.ev === 'sessions' || m.ev === 'notice') { if (!view.sid) loadState(); }
+    if (m.ev === 'mobile') { MOBILE = m.mobile || MOBILE; applyMobile(); return; }
+    if (m.ev === 'notice') { onNotice(m); return; }
+    if (m.ev === 'sessions') { if (!view.sid) loadState(); }
     if (m.ev === 'msgs') { if (view.tab === 'msgs' && !view.sid) renderMsgs(); else refreshCards(); }
     if (m.ev === 'out' && view.sid === m.sid && chat.term) { chat.lastOut = Date.now(); chat.term.write(m.d); }
     if (m.ev === 'exit' && view.sid === m.sid) { chat.list && chat.list.append(h('div', { class: 'note' }, 'La sesión terminó.')); }
@@ -333,6 +518,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
         h('span', { class: `st ${!s.alive ? 'dead' : s.busy ? 'busy' : s.notice && s.notice.kind === 'waiting' ? 'wait' : ''}` }),
         s.icon ? h('span', icon(s.icon)) : null,
         h('span', { class: 't' }, s.title.replace(/^[^\p{L}\p{N}]+/u, '')),
+        s.notice && s.notice.kind === 'done' ? h('span', { class: 'nb done' }, '✓ terminó') : s.notice && s.notice.kind === 'waiting' ? h('span', { class: 'nb wait' }, '⏳ esperando') : null,
         s.person ? h('span', { class: 'p', style: s.person.color ? `color:${s.person.color}` : '' }, `${s.person.icon} ${s.person.name.split(' ')[0]}`) : null)));
     }).filter(Boolean);
     fill(main,
@@ -343,7 +529,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 
   // ---------- chat ----------
   const chat = {};
-  function stopChat() { clearTimeout(chat.timer); clearInterval(chat.tick); if (chat.sid) call('unwatch').catch(() => {}); for (const k in chat) delete chat[k]; }
+  function stopChat() { speakStop(); clearTimeout(chat.timer); clearInterval(chat.tick); if (chat.sid) call('unwatch').catch(() => {}); for (const k in chat) delete chat[k]; }
   async function openChat(sid, reconnect) {
     if (!reconnect) stopChat();
     view.sid = sid;
@@ -399,6 +585,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
       const el = h('div', { class: 'u pending' }, t, shown.map((u) => h('img', { src: u, alt: '' })));
       chat.pending.push({ text: t, el }); list.append(el); chat.stick = true; list.scrollTop = list.scrollHeight;
     }
+    call('seen', { sid }).catch(() => {}); const ss0 = ST.sessions.find((x) => x.sid === sid); if (ss0) ss0.notice = null;
     try {
       const w = await call('watch', { sid });
       // terminal invisible del mismo tamaño que la de la laptop: para leer los menús de claude (permisos, preguntas)
@@ -449,7 +636,10 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
         continue;
       }
       if (it.k === 'user') { const p = chat.pending.findIndex((x) => { const a = x.text.trim(), b = it.text.trim(); return a === b || b.startsWith(a.split('\n')[0].slice(0, 40)); }); if (p >= 0) { chat.pending[p].el.remove(); chat.pending.splice(p, 1); } L.append(h('div', { class: 'u' }, it.text)); continue; }
-      L.append(h('div', { class: 'ai' }, md(it.text)));
+      const box = h('div', { class: 'ai' }, md(it.text));
+      const sp = h('button', { class: 'speak', title: 'Leer en voz', onclick: () => speakToggle(sp, it.text) }, '🔊');
+      box.prepend(sp);
+      L.append(box);
     }
     for (const p of chat.pending) L.append(p.el);
     if (chat.ask) L.append(chat.ask);

@@ -1435,6 +1435,10 @@ li.CodeMirror-hint-active { background: var(--accent); color: var(--bg); }
 .md-body.tr-ai { max-width: none; margin: 0; padding: 10px 14px; background: var(--bg-2); border: 1px solid var(--line); border-left: 3px solid var(--fg-3); border-radius: 8px; font-size: 13.5px; line-height: 1.55; }
 .md-body.tr-ai h1, .md-body.tr-ai h2, .md-body.tr-ai h3 { font-size: 1.12em; margin: .7em 0 .35em; border: none; }
 .md-body.tr-ai > :last-child { margin-bottom: 0; }
+.md-body.tr-ai { position: relative; padding-right: 40px; }
+.tr-ai .tr-speak { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border-radius: 50%; opacity: .55; font-size: 13px; }
+.tr-ai:hover .tr-speak, .tr-ai .tr-speak.on { opacity: 1; }
+.tr-ai .tr-speak.on { color: var(--accent); border-color: var(--accent); }
 .tr-tools { display: flex; flex-direction: column; gap: 1px; padding: 0 4px; }
 .tr-tool > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 2px 6px; border-radius: 4px; font: 12px var(--mono); color: var(--fg-2); white-space: nowrap; overflow: hidden; }
 .tr-tool > summary::-webkit-details-marker { display: none; }
@@ -1591,3 +1595,6 @@ li.CodeMirror-hint-active { background: var(--accent); color: var(--bg); }
 .pcat-list { display: flex; flex-direction: column; gap: 6px; }
 .pcat-row { display: flex; align-items: center; gap: 6px; }
 .pcat-row .team-icon-in { width: 52px; }
+
+.settings-opt { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; }
+.settings-opt input { margin-top: 3px; }

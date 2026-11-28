@@ -374,6 +374,14 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
     await p1b.wait((e) => e.ev === 'out' && e.sid === ai.sid && /DESDE-EL-CEL/.test(e.d));
     await client.waitOutput(ai.sid, /DESDE-EL-CEL/);
     assert.equal((await p1b.call('transcript', { sid: ai.sid })).file, null);
+    // la sesión termina (hook → FRAP_NOTIFY): el celular recibe el aviso con su nombre; al abrirla queda visto
+    await p1b.call('input', { sid: ai.sid, data: 'echo done >> "$FRAP_NOTIFY"\r' });
+    const nt = await p1b.wait((e) => e.ev === 'notice' && e.sid === ai.sid && e.notice && e.notice.kind === 'done');
+    assert.equal(nt.title, 'IA remota');
+    assert.equal((await p1b.call('state', {})).sessions.find((x) => x.sid === ai.sid).notice.kind, 'done');
+    await p1b.call('seen', { sid: ai.sid });
+    await p1b.wait((e) => e.ev === 'notice' && e.sid === ai.sid && e.notice === null);
+    await assert.rejects(p1b.call('seen', { sid: shell.sid }), /solo se usan las sesiones de IA/);
     // imágenes desde el celular: solo imágenes de verdad, hasta 8 MB, guardadas en FRAP_HOME/remote-uploads (0600)
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const up = await p1b.call('upload', { name: 'captura error.png', data: png });
@@ -383,6 +391,14 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
     await assert.rejects(p1b.call('upload', { name: 'x.sh', data: Buffer.from('#!/bin/sh\nrm -rf /').toString('base64') }), /Solo se pueden enviar imágenes/);
     await assert.rejects(p1b.call('upload', { name: 'x', data: '' }), /vacía/);
     await assert.rejects(p1b.call('upload', { name: 'x', data: 'A'.repeat(Math.floor(11.5 * 1024 * 1024)) }), /8 MB/);
+    // ajustes del móvil: por defecto mantener la pantalla encendida; la laptop y el celular los cambian (solo esos)
+    assert.deepEqual((await client.call('remote.status')).mobile, { keepAwake: true, sound: true });
+    assert.deepEqual(await p1b.call('mobileGet', {}), { keepAwake: true, sound: true });
+    await client.call('remote.mobile', { keepAwake: false });
+    assert.deepEqual((await p1b.wait((e) => e.ev === 'mobile' && e.mobile.keepAwake === false)).mobile, { keepAwake: false, sound: true });
+    assert.deepEqual(await p1b.call('mobileSet', { keepAwake: true, sound: false, autoOff: { on: false }, mode: 'remote' }), { keepAwake: true, sound: false });
+    st = await client.call('remote.status');
+    assert.deepEqual([st.mobile, st.autoOff.on, st.mode], [{ keepAwake: true, sound: false }, false, 'local'], 'el celular solo cambia los ajustes de Móvil');
     // sacar: sale ahora, pero puede volver con el mismo QR
     await client.call('remote.kick', { id: 'dispositivo-0001' });
     assert.match((await p1b.wait((e) => e.ev === 'bye')).reason, /te desconectó/);

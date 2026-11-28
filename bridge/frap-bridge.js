@@ -1790,6 +1790,8 @@ const ops = {
   'remote.block': ({ id }) => remote.block(String(id || '')),
   'remote.unblock': ({ id }) => remote.unblock(String(id || '')),
   'remote.rename': ({ id, name }) => remote.rename(String(id || ''), name),
+  /** Ajustes del celular (sección «Móvil»): {keepAwake}. Se aplican en los celulares conectados. → los ajustes */
+  'remote.mobile': (patch = {}) => remote.setMobile(patch),
   // ----- módulo Alertas: la IA puede pedir alertas (frap-alert) si el usuario lo permite -----
   /** {ai, module, allowed, cli, skill} */
   'alerts.status': () => { const f = alerts.readFlag(FRAP_HOME); return { ...f, allowed: f.ai && f.module, cli: alerts.CLI, skill: alerts.skillStatus() }; },
@@ -2264,6 +2266,7 @@ remote.init({
   sessionInfo,
   attach: (sid) => { const s = getSession(sid); const all = s.chunks.join(''); return all.slice(0, Math.max(0, all.length - s.pending.length)); },
   write: (sid, data) => write(getSession(sid), data),
+  seen: (sid) => ops['session.seen']({ sid }),
   transcript: (conv, cwd, since) => claudeTranscript(conv, cwd, since),
   taskOutput: (file) => claudeTaskOutput(file),
   messages,
