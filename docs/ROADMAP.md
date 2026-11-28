@@ -20,6 +20,7 @@
 - [x] Módulo «Mensajes» (pestaña del panel derecho): mensajes para personas y de PR (review, aprobado, cambios, comentario, merge) que la IA guarda con `frap-msg` (skill `frap-mensajes`), vinculados a su sesión; filtros por persona, sesión, tipo, sección y enviados; editar, copiar (WhatsApp) y marcar enviado. Reemplaza el «Copiar mensaje» encima de «Hablar»
 - [x] Notas: cada sección guardada por la IA lleva el ícono y el nombre de su sesión (`frap-team sesion`); la skill frap-notes se actualiza sola al arrancar el bridge
 - [x] 📱 El celular ve todas las carpetas, crea sesiones de IA (＋, elige el agente) y cierra solo las que creó él
+- [x] 📱 Botón atrás del teléfono: cierra la sesión, Mensajes o el panel abierto; en el inicio pregunta «¿Salir de FRAP?»
 - [x] 📱 Las alertas del módulo Alertas también se ven en el celular (simples arriba, bloqueantes a pantalla completa con Listo / Posponer, sincronizadas con la laptop)
 - [x] 📱 Notificaciones en el celular: sonido y vibración cuando una sesión termina o pide permiso, aviso arriba si es otra sesión (lleva a ella), «✓ terminó» / «⏳ esperando» en la lista; ajuste «Sonido de notificaciones»
 - [x] Ajustes → 📱 Móvil: «Mantener la pantalla encendida» con FRAP abierto desde el QR (Wake Lock; respaldo en Wi-Fi); también desde el ⚙ del celular

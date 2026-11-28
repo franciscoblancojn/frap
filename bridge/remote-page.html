@@ -142,6 +142,11 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 #alarm .acts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 #alarm .acts button { padding: 14px; font-size: 16px; } #alarm .ok { background: var(--accent); color: #111; border: none; font-weight: 700; }
 #banner.alert { border-left-color: #e0af68; }
+#exit { position: fixed; inset: 0; z-index: 47; background: rgba(8, 10, 14, .75); display: flex; align-items: center; justify-content: center; padding: 24px; }
+#exit .ebox { width: 100%; max-width: 360px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+#exit h3 { margin: 0 0 6px; } #exit p { margin: 0 0 16px; color: var(--fg-2); font-size: 14px; }
+#exit .eacts { display: flex; gap: 10px; } #exit .eacts button { flex: 1; padding: 12px; }
+#exit .eyes { background: var(--err); color: #111; border: none; font-weight: 700; }
 .cfgbtn { background: transparent; border: none; font-size: 18px; padding: 2px 6px; color: var(--fg-2); }
 #cfg { position: fixed; inset: 0; background: rgba(8, 10, 14, .7); z-index: 45; display: flex; align-items: flex-end; }
 #cfg .sheet { width: 100%; background: var(--bg-2); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 14px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
@@ -171,6 +176,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 <div id="banner" class="hidden"></div>
 <div id="pick" class="hidden"><div class="sheet"></div></div>
 <div id="alarm" class="hidden"></div>
+<div id="exit" class="hidden"><div class="ebox"><h3>¿Salir de FRAP?</h3><p>Puedes volver a entrar desde el mismo enlace o escaneando el QR.</p><div class="eacts"><button id="exitno">No</button><button id="exityes" class="eyes">Sí, salir</button></div></div></div>
 <div id="cfg" class="hidden"><div class="sheet">
   <div class="sh-head"><b>Ajustes del móvil</b><span class="grow"></span><button id="cfgclose">✕</button></div>
   <label class="opt"><span class="ot"><b>Mantener la pantalla encendida</b><span class="od">Evita que el teléfono se suspenda mientras FRAP está abierto (para no cortar un mensaje o un dictado a mitad).</span></span><input type="checkbox" id="optawake"></label>
@@ -385,9 +391,9 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyMobile(); });
   // algunos navegadores solo dejan reproducir el respaldo tras un toque
   document.addEventListener('touchend', () => { if (MOBILE.keepAwake && awake.how !== 'lock' && (!awake.video || awake.video.paused)) awakeOn(); }, { passive: true });
-  $('#cfgbtn').addEventListener('click', () => { awakeStatus(); $('#cfg').classList.remove('hidden'); });
-  $('#cfgclose').addEventListener('click', () => $('#cfg').classList.add('hidden'));
-  $('#cfg').addEventListener('click', (e) => { if (e.target.id === 'cfg') $('#cfg').classList.add('hidden'); });
+  $('#cfgbtn').addEventListener('click', () => { awakeStatus(); $('#cfg').classList.remove('hidden'); navPush(); });
+  $('#cfgclose').addEventListener('click', () => navBack(() => $('#cfg').classList.add('hidden')));
+  $('#cfg').addEventListener('click', (e) => { if (e.target.id === 'cfg') navBack(() => $('#cfg').classList.add('hidden')); });
   $('#optalerts').addEventListener('change', async (e) => {
     try { MOBILE = await call('mobileSet', { alerts: e.target.checked }); } catch (err) { toast(err.message); }
   });
@@ -565,7 +571,13 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     const s = Math.max(0, Math.round((offAt - Date.now()) / 1000));
     el.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }, 1000);
-  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => { view.tab = b.dataset.tab; view.sid = null; stopChat(); document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); render(); });
+  function setTab(t) { view.tab = t; view.sid = null; stopChat(); document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === t)); render(); }
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => {
+    const t = b.dataset.tab;
+    if (view.sid) { navBack(() => { view.sid = null; stopChat(); }); if (t === 'msgs') setTimeout(() => { navPush(); setTab('msgs'); }, 60); else setTimeout(() => setTab('sess'), 60); return; }
+    if (t === view.tab) return;
+    if (t === 'msgs') { navPush(); setTab('msgs'); } else navBack(() => setTab('sess')); // Mensajes «encima» de Sesiones: atrás vuelve
+  });
   function onEvent(m) {
     if (m.ev === 'mobile') { MOBILE = m.mobile || MOBILE; applyMobile(); return; }
     if (m.ev === 'notice') { onNotice(m); return; }
@@ -610,13 +622,14 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   function pickAgent(p) {
     const sh = $('#pick');
     fill(sh.querySelector('.sheet'),
-      h('div', { class: 'sh-head' }, h('b', `Nueva sesión en ${p.name}`), h('span', { class: 'grow' }), h('button', { onclick: () => sh.classList.add('hidden') }, '✕')),
+      h('div', { class: 'sh-head' }, h('b', `Nueva sesión en ${p.name}`), h('span', { class: 'grow' }), h('button', { onclick: () => navBack(() => sh.classList.add('hidden')) }, '✕')),
       (ST.agents || []).map((k) => h('button', { class: 'agent', onclick: async (e) => {
         e.currentTarget.disabled = true;
-        try { const r = await call('create', { projectId: p.id, kind: k }); sh.classList.add('hidden'); await loadState(true); openChat(r.sid); } catch (err) { toast(err.message); e.currentTarget.disabled = false; }
+        try { const r = await call('create', { projectId: p.id, kind: k }); sh.classList.add('hidden'); await loadState(true); openChat(r.sid, false, true); } catch (err) { toast(err.message); e.currentTarget.disabled = false; } // la entrada del panel pasa a ser la del chat
       } }, h('span', { class: 'ai-ic' }, AGENT_ICON[k] || '🤖'), h('span', k))),
       h('p', { class: 'od' }, 'Se abre en la primera carpeta del proyecto con el lanzador configurado en la laptop. Las sesiones creadas desde el celular las puedes cerrar desde aquí.'));
     sh.classList.remove('hidden');
+    navPush();
   }
   async function closeSession(s) {
     if (!confirm(`¿Cerrar la sesión «${s.title}»?`)) return;
@@ -626,7 +639,8 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   // ---------- chat ----------
   const chat = {};
   function stopChat() { speakStop(); clearTimeout(chat.timer); clearInterval(chat.tick); if (chat.sid) call('unwatch').catch(() => {}); for (const k in chat) delete chat[k]; }
-  async function openChat(sid, reconnect) {
+  async function openChat(sid, reconnect, noPush) {
+    if (!reconnect && !noPush && !view.sid) navPush(); // atrás vuelve a la lista
     if (!reconnect) stopChat();
     view.sid = sid;
     const s = ST.sessions.find((x) => x.sid === sid) || { title: 'Sesión', icon: '' };
@@ -647,7 +661,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     Object.assign(chat, { sid, list, input, bgList, bgBar, files: [], next: undefined, seen: new Set(), tools: new Map(), cards: new Map(), bg: new Map(), pending: [], lastTools: null, stick: true, lastOut: 0 });
     chat.typing = h('div', { class: 'typing hidden' }, h('span'), h('span'), h('span'));
     $('#main').replaceChildren(h('div', { id: 'chat' },
-      h('div', { class: 'chat-head' }, h('button', { onclick: () => { view.sid = null; stopChat(); loadState(); } }, '←'), h('span', { class: 't' }, `${icon(s.icon)} ${s.title.replace(/^[^\p{L}\p{N}]+/u, '')}`), s.fromPhone ? h('button', { class: 'sclose', title: 'Cerrar esta sesión (creada desde el celular)', onclick: () => closeSession(s) }, 'Cerrar') : null),
+      h('div', { class: 'chat-head' }, h('button', { onclick: () => navBack(() => { view.sid = null; stopChat(); loadState(); }) }, '←'), h('span', { class: 't' }, `${icon(s.icon)} ${s.title.replace(/^[^\p{L}\p{N}]+/u, '')}`), s.fromPhone ? h('button', { class: 'sclose', title: 'Cerrar esta sesión (creada desde el celular)', onclick: () => closeSession(s) }, 'Cerrar') : null),
       list, bgList, bgBar, atts,
       h('div', { class: 'compose' },
         h('button', { class: 'clip', title: 'Enviar una imagen (galería o cámara)', onclick: () => fileIn.click() }, '📎'), fileIn, input,
@@ -848,6 +862,40 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
         return box;
       }) : h('div', { class: 'empty' }, showSent ? 'Sin mensajes.' : 'Nada pendiente de enviar.'));
   }
+
+  // ---------- botón «atrás» del teléfono ----------
+  // Historial: [inicio, tope] y encima una entrada por cada cosa abierta (chat, Mensajes, un panel). Atrás cierra lo de
+  // arriba; en el inicio, en vez de salir, pregunta «¿Salir de FRAP?». Los botones de la app (←, ✕) usan el mismo
+  // historial (navBack), así no se desfasa.
+  let navDepth = 0;
+  function navPush() { history.pushState({ frap: 'nav' }, ''); navDepth++; }
+  function navBack(fallback) { if (navDepth > 0) history.back(); else fallback(); }
+  function closeTop() {
+    if (!$('#exit').classList.contains('hidden')) { $('#exit').classList.add('hidden'); return true; }
+    if (!$('#cfg').classList.contains('hidden')) { $('#cfg').classList.add('hidden'); return true; }
+    if (!$('#pick').classList.contains('hidden')) { $('#pick').classList.add('hidden'); return true; }
+    if (view.sid) { view.sid = null; stopChat(); loadState(); return true; }
+    if (view.tab === 'msgs') { setTab('sess'); return true; }
+    return false;
+  }
+  history.replaceState({ frap: 'root' }, '');
+  history.pushState({ frap: 'guard' }, '');
+  window.addEventListener('popstate', () => {
+    const pushed = navDepth > 0;
+    if (pushed) navDepth--;
+    const closed = closeTop();
+    if (!pushed) { // se consumió el tope: se vuelve a poner y, si no había nada que cerrar, se pregunta
+      history.pushState({ frap: 'guard' }, '');
+      if (!closed) $('#exit').classList.remove('hidden');
+    }
+  });
+  $('#exitno').addEventListener('click', () => $('#exit').classList.add('hidden'));
+  $('#exityes').addEventListener('click', () => {
+    $('#exit').classList.add('hidden');
+    stopChat();
+    history.go(-(navDepth + 2)); // sale de FRAP (a la página anterior)
+    setTimeout(() => { try { window.close(); } catch (_) { /* no se puede cerrar */ } }, 300);
+  });
 
   connect();
 })();
