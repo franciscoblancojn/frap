@@ -399,6 +399,32 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
     assert.deepEqual(await p1b.call('mobileSet', { keepAwake: true, sound: false, autoOff: { on: false }, mode: 'remote' }), { keepAwake: true, sound: false });
     st = await client.call('remote.status');
     assert.deepEqual([st.mobile, st.autoOff.on, st.mode], [{ keepAwake: true, sound: false }, false, 'local'], 'el celular solo cambia los ajustes de Móvil');
+    // crear sesiones de IA desde el celular: solo agentes encendidos, en una carpeta que exista, con el lanzador de la laptop
+    const stFile = path.join(root, 'cfg', 'state.json');
+    const stPrev = fs.existsSync(stFile) ? fs.readFileSync(stFile) : null;
+    fs.writeFileSync(stFile, JSON.stringify({ savedAt: Date.now(), projects: [{ id: 'pdocs', name: 'documentos', folders: [root] }], modules: { off: ['center.opencode'] }, settings: { launchers: { claude: { cmd: 'echo LANZADO-$((40+2))', addDir: '' } } } }));
+    let made = null;
+    try {
+      const stp = await p1b.call('state', {});
+      assert.deepEqual(stp.agents, ['claude', 'codex'], 'solo los agentes con su módulo encendido');
+      assert.ok(stp.projects.some((x) => x.id === 'pdocs'), 'la carpeta sale aunque no tenga sesiones');
+      await assert.rejects(p1b.call('create', { projectId: 'pdocs', kind: 'opencode' }), /No se puede crear/);
+      await assert.rejects(p1b.call('create', { projectId: 'pdocs', kind: 'shell' }), /No se puede crear/);
+      await assert.rejects(p1b.call('create', { projectId: 'no-existe', kind: 'claude' }), /ya no existe/);
+      made = await p1b.call('create', { projectId: 'pdocs', kind: 'claude' });
+      await client.waitOutput(made.sid, /LANZADO-42/);
+      const mi = (await client.call('sessions.list')).find((x) => x.sid === made.sid);
+      assert.deepEqual([mi.meta.origin, mi.meta.icon, mi.meta.kind, mi.meta.projectId, mi.meta.device], ['remote', '📱', 'claude', 'pdocs', 'dispositivo-0001']);
+      assert.equal((await p1b.call('state', {})).sessions.find((x) => x.sid === made.sid).fromPhone, true);
+      // cerrar: solo las creadas desde el celular
+      await assert.rejects(p1b.call('close', { sid: ai.sid }), /solo se cierran las sesiones creadas desde el celular/);
+      await p1b.call('close', { sid: made.sid });
+      await client.waitFor((e) => e.ev === 'exit' && e.sid === made.sid, 8000);
+      made = null;
+    } finally {
+      if (made) await client.call('session.kill', { sid: made.sid }).catch(() => {});
+      if (stPrev) fs.writeFileSync(stFile, stPrev); else fs.rmSync(stFile, { force: true });
+    }
     // sacar: sale ahora, pero puede volver con el mismo QR
     await client.call('remote.kick', { id: 'dispositivo-0001' });
     assert.match((await p1b.wait((e) => e.ev === 'bye')).reason, /te desconectó/);

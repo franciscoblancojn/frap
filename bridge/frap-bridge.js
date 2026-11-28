@@ -2267,6 +2267,8 @@ remote.init({
   attach: (sid) => { const s = getSession(sid); const all = s.chunks.join(''); return all.slice(0, Math.max(0, all.length - s.pending.length)); },
   write: (sid, data) => write(getSession(sid), data),
   seen: (sid) => ops['session.seen']({ sid }),
+  create: (args) => createSession({ ...args, env: undefined }),
+  kill: (sid) => ops['session.kill']({ sid }),
   transcript: (conv, cwd, since) => claudeTranscript(conv, cwd, since),
   taskOutput: (file) => claudeTaskOutput(file),
   messages,

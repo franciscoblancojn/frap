@@ -123,6 +123,18 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 #banner .bt { flex: 1; } #banner .bt b { display: block; } #banner .bt span { color: var(--fg-2); font-size: 13px; }
 .sess .nb { font-size: 11px; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
 .sess .nb.done { background: #1d2a17; color: var(--ok); } .sess .nb.wait { background: #2b2414; color: var(--warn); }
+.ph { display: flex; align-items: center; } .ph h3 { flex: 1; }
+.padd { width: 34px; height: 30px; padding: 0; border-radius: 8px; font-size: 18px; color: var(--accent); }
+.pempty { color: var(--fg-3); font-size: 13px; padding: 4px 4px 8px; }
+.srow { display: flex; gap: 6px; align-items: stretch; } .srow .sess { flex: 1; min-width: 0; }
+.sclose { color: var(--err); padding: 0 12px; margin-bottom: 6px; border-radius: 10px; }
+.chat-head .sclose { margin: 0; padding: 4px 10px; font-size: 13px; }
+#pick { position: fixed; inset: 0; background: rgba(8, 10, 14, .7); z-index: 45; display: flex; align-items: flex-end; }
+#pick .sheet { width: 100%; background: var(--bg-2); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 14px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+#pick .sh-head { display: flex; align-items: center; } #pick .grow { flex: 1; }
+#pick .agent { display: flex; gap: 12px; align-items: center; padding: 14px; font-size: 16px; text-align: left; }
+#pick .ai-ic { width: 26px; text-align: center; font-size: 18px; color: var(--accent); }
+#pick .od { color: var(--fg-2); font-size: 13px; margin: 0; }
 .cfgbtn { background: transparent; border: none; font-size: 18px; padding: 2px 6px; color: var(--fg-2); }
 #cfg { position: fixed; inset: 0; background: rgba(8, 10, 14, .7); z-index: 45; display: flex; align-items: flex-end; }
 #cfg .sheet { width: 100%; background: var(--bg-2); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 14px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
@@ -150,6 +162,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 <div id="off" class="hidden"><div class="big">📴</div><h2>Desconectado</h2><p id="offmsg"></p><button id="retry" class="hidden">Reintentar</button></div>
 <div id="toast" class="hidden"></div>
 <div id="banner" class="hidden"></div>
+<div id="pick" class="hidden"><div class="sheet"></div></div>
 <div id="cfg" class="hidden"><div class="sheet">
   <div class="sh-head"><b>Ajustes del móvil</b><span class="grow"></span><button id="cfgclose">✕</button></div>
   <label class="opt"><span class="ot"><b>Mantener la pantalla encendida</b><span class="od">Evita que el teléfono se suspenda mientras FRAP está abierto (para no cortar un mensaje o un dictado a mitad).</span></span><input type="checkbox" id="optawake"></label>
@@ -513,18 +526,40 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     const projects = ST.projects.filter((p) => !projIds || projIds.has(p.id));
     const blocks = projects.map((p) => {
       const ss = ST.sessions.filter((s) => s.projectId === p.id && s.agent);
-      if (!ss.length) return null;
-      return h('div', { class: 'proj' }, h('h3', p.name), ss.map((s) => h('button', { class: 'sess', onclick: () => openChat(s.sid) },
+      // todas las carpetas, tengan o no sesiones; ＋ crea una sesión de IA en ella
+      return h('div', { class: 'proj' },
+        h('div', { class: 'ph' }, h('h3', p.name), (ST.agents || []).length ? h('button', { class: 'padd', title: 'Nueva sesión de IA en esta carpeta', onclick: () => pickAgent(p) }, '＋') : null),
+        ss.length ? null : h('div', { class: 'pempty' }, 'Sin sesiones de IA.'),
+        ss.map((s) => h('div', { class: 'srow' }, h('button', { class: 'sess', onclick: () => openChat(s.sid) },
         h('span', { class: `st ${!s.alive ? 'dead' : s.busy ? 'busy' : s.notice && s.notice.kind === 'waiting' ? 'wait' : ''}` }),
         s.icon ? h('span', icon(s.icon)) : null,
         h('span', { class: 't' }, s.title.replace(/^[^\p{L}\p{N}]+/u, '')),
         s.notice && s.notice.kind === 'done' ? h('span', { class: 'nb done' }, '✓ terminó') : s.notice && s.notice.kind === 'waiting' ? h('span', { class: 'nb wait' }, '⏳ esperando') : null,
-        s.person ? h('span', { class: 'p', style: s.person.color ? `color:${s.person.color}` : '' }, `${s.person.icon} ${s.person.name.split(' ')[0]}`) : null)));
-    }).filter(Boolean);
+        s.person ? h('span', { class: 'p', style: s.person.color ? `color:${s.person.color}` : '' }, `${s.person.icon} ${s.person.name.split(' ')[0]}`) : null),
+          s.fromPhone ? h('button', { class: 'sclose', title: 'Cerrar esta sesión (creada desde el celular)', onclick: () => closeSession(s) }, '✕') : null)));
+    });
     fill(main,
       h('div', { class: 'chips' }, secs.map((s) => h('button', { class: s.id === sec.id ? 'on' : '', onclick: () => { view.section = s.id; render(); } }, `${s.icon || ''} ${s.title}`))),
-      blocks.length ? blocks : h('div', { class: 'empty' }, 'No hay sesiones de IA abiertas en estas carpetas.'),
+      blocks.length ? blocks : h('div', { class: 'empty' }, 'No hay carpetas en esta sección.'),
       h('div', { style: 'text-align:center;padding:10px' }, h('button', { onclick: () => loadState(true) }, '⟳ Actualizar')));
+  }
+
+  const AGENT_ICON = { claude: '✳', codex: '◎', opencode: '⌬' };
+  /** ＋ en una carpeta: elegir con qué IA abrir la sesión (las que la laptop tiene encendidas). */
+  function pickAgent(p) {
+    const sh = $('#pick');
+    fill(sh.querySelector('.sheet'),
+      h('div', { class: 'sh-head' }, h('b', `Nueva sesión en ${p.name}`), h('span', { class: 'grow' }), h('button', { onclick: () => sh.classList.add('hidden') }, '✕')),
+      (ST.agents || []).map((k) => h('button', { class: 'agent', onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try { const r = await call('create', { projectId: p.id, kind: k }); sh.classList.add('hidden'); await loadState(true); openChat(r.sid); } catch (err) { toast(err.message); e.currentTarget.disabled = false; }
+      } }, h('span', { class: 'ai-ic' }, AGENT_ICON[k] || '🤖'), h('span', k))),
+      h('p', { class: 'od' }, 'Se abre en la primera carpeta del proyecto con el lanzador configurado en la laptop. Las sesiones creadas desde el celular las puedes cerrar desde aquí.'));
+    sh.classList.remove('hidden');
+  }
+  async function closeSession(s) {
+    if (!confirm(`¿Cerrar la sesión «${s.title}»?`)) return;
+    try { await call('close', { sid: s.sid }); toast('Sesión cerrada'); if (view.sid === s.sid) { view.sid = null; stopChat(); } await loadState(true); } catch (e) { toast(e.message); }
   }
 
   // ---------- chat ----------
@@ -551,7 +586,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     Object.assign(chat, { sid, list, input, bgList, bgBar, files: [], next: undefined, seen: new Set(), tools: new Map(), cards: new Map(), bg: new Map(), pending: [], lastTools: null, stick: true, lastOut: 0 });
     chat.typing = h('div', { class: 'typing hidden' }, h('span'), h('span'), h('span'));
     $('#main').replaceChildren(h('div', { id: 'chat' },
-      h('div', { class: 'chat-head' }, h('button', { onclick: () => { view.sid = null; stopChat(); loadState(); } }, '←'), h('span', { class: 't' }, `${icon(s.icon)} ${s.title.replace(/^[^\p{L}\p{N}]+/u, '')}`)),
+      h('div', { class: 'chat-head' }, h('button', { onclick: () => { view.sid = null; stopChat(); loadState(); } }, '←'), h('span', { class: 't' }, `${icon(s.icon)} ${s.title.replace(/^[^\p{L}\p{N}]+/u, '')}`), s.fromPhone ? h('button', { class: 'sclose', title: 'Cerrar esta sesión (creada desde el celular)', onclick: () => closeSession(s) }, 'Cerrar') : null),
       list, bgList, bgBar, atts,
       h('div', { class: 'compose' },
         h('button', { class: 'clip', title: 'Enviar una imagen (galería o cámara)', onclick: () => fileIn.click() }, '📎'), fileIn, input,

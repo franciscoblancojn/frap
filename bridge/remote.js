@@ -325,7 +325,7 @@ function onUpgrade(req, socket, head) {
 }
 
 // ---------- lo que puede pedir el celular (lista blanca) ----------
-const USER_OPS = new Set(['input', 'watch', 'msgSave', 'state', 'upload']); // las que cuentan como uso (para el apagado automático)
+const USER_OPS = new Set(['input', 'watch', 'msgSave', 'state', 'upload', 'create', 'close']); // las que cuentan como uso (para el apagado automático)
 function agentSession(sid) {
   const s = deps.sessions().find((x) => x.sid === sid && !x.closing);
   if (!s) throw new Error('Esa sesión ya no existe');
@@ -351,11 +351,13 @@ function handle(cl, op, a) {
           icon: m.icon || '', person: p ? { name: p.name, icon: p.icon || '👤', color: p.color || '' } : null,
           agent: AGENT_KINDS.has(m.kind) || !!(m.agent && m.agent.tool), alive: info.alive !== false,
           busy: info.alive !== false && Date.now() - (info.lastOutput || 0) < 1500, notice: info.notice || null,
+          fromPhone: m.origin === 'remote', // creada desde el celular: solo esas las puede cerrar
         };
       });
       return {
         sections: (Array.isArray(st.sections) ? st.sections : []).map((x) => ({ id: x.id, title: x.title, icon: x.icon, projects: x.projects || null })),
         projects: (Array.isArray(st.projects) ? st.projects : []).map((p) => ({ id: p.id, name: p.name, folders: p.folders || [] })),
+        agents: availableAgents(st),
         sessions,
       };
     }
@@ -384,6 +386,12 @@ function handle(cl, op, a) {
     case 'taskOutput': return deps.taskOutput(String(a.file || ''));
     case 'upload': return saveUpload(a);
     case 'seen': { const ss = agentSession(String(a.sid || '')); deps.seen(ss.sid); return true; } // abrió la sesión: el aviso queda visto
+    case 'create': return createAgent(cl, a);
+    case 'close': {
+      const ss = agentSession(String(a.sid || ''));
+      if ((ss.meta || {}).origin !== 'remote') throw new Error('Desde el celular solo se cierran las sesiones creadas desde el celular');
+      return deps.kill(ss.sid);
+    }
     case 'mobileGet': return loadCfg().mobile;
     case 'mobileSet': return setMobile(a); // solo los ajustes de la sección «Móvil»
     case 'msgs': return { mensajes: deps.messages.list() };
@@ -436,6 +444,31 @@ function cleanUploads() {
     const dir = path.join(uploadsDir(), d);
     try { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && fs.statSync(dir).mtimeMs < limit) fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* sigue */ }
   }
+}
+
+// ---------- crear sesiones de IA desde el celular ----------
+// En la primera carpeta del proyecto, con el lanzador que tiene configurado la laptop (Ajustes → Lanzadores) y solo los
+// agentes cuyo módulo está encendido. Quedan marcadas `origin: 'remote'`: son las únicas que el celular puede cerrar.
+const shQuote = (x) => (/^[\w@%+=:,./-]+$/.test(x) ? x : `'${String(x).replace(/'/g, `'\\''`)}'`);
+function availableAgents(st) {
+  const off = new Set(((st && st.modules) || {}).off || []);
+  return [...AGENT_KINDS].filter((k) => !off.has(`center.${k}`));
+}
+async function createAgent(cl, a) {
+  const st = deps.readState();
+  const kind = String(a.kind || '');
+  if (!availableAgents(st).includes(kind)) throw new Error(`No se puede crear una sesión de ${kind || '?'} desde el celular`);
+  const p = (Array.isArray(st.projects) ? st.projects : []).find((x) => x.id === a.projectId);
+  if (!p || !Array.isArray(p.folders) || !p.folders.length) throw new Error('Esa carpeta ya no existe');
+  const l = ((st.settings || {}).launchers || {})[kind] || { cmd: kind, addDir: '' };
+  let init = String(l.cmd || kind);
+  if (l.addDir) for (const f of p.folders.slice(1)) init += ` ${l.addDir} ${shQuote(f)}`;
+  const n = deps.sessions().filter((x) => !x.closing && (x.meta || {}).projectId === p.id && (x.meta || {}).kind === kind).length + 1;
+  const info = await deps.create({
+    cwd: p.folders[0], cols: 100, rows: 40, init,
+    meta: { projectId: p.id, kind, title: n > 1 ? `${kind} ${n}` : kind, icon: '📱', origin: 'remote', device: cl.device.id },
+  });
+  return { sid: info.sid };
 }
 
 /** Eventos del bridge que interesan al celular: salida de la sesión que mira y cambios en las sesiones/mensajes. */
