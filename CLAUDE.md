@@ -34,6 +34,7 @@ src/index.js     toda la UI (IIFE): Bridge RPC, terminales xterm, paneles, modal
 src/vendor/      xterm.js + addon-fit + codemirror/ + icons/ (no editar)
 src/favicon.svg  favicon de FRAP
 src/qr.js        generador de QR propio (script clásico: window.FrapQR) para el módulo Remoto
+src/capture.html/.js  ventana de Captura (módulo «Captura»): pantallas por getDisplayMedia, foto con editor (región, recorte, zoom, lápiz) y video WebM; habla con FRAP por postMessage
 bridge/frap-bridge.js  servidor WS: sesiones PTY, fs, ps, escaneo de config, estado
 bridge/ws.js           WebSocket RFC 6455 mínimo (servidor + cliente para tests)
 bridge/frap_pty.py     sesión PTY persistente (Python stdlib, desligada del bridge, socket Unix). NO renombrar a pty.py: tapa el módulo stdlib
@@ -62,6 +63,7 @@ bridge/messages.js     módulo "Mensajes" (pestaña del panel derecho): local/me
 bridge/frap-msg.js     CLI para agentes (skill frap-mensajes): add / pr / list / show / edit / enviado
 bridge/remote.js       módulo «Remoto» (celular por QR): puerta aparte (Wi-Fi local o túnel), clave por encendido, dispositivos (sacar/bloquear), apagado sin uso, lista blanca de acciones
 bridge/remote-page.html  la página móvil que sirve esa puerta (sesiones, chat de la IA con permisos y segundo plano, Mensajes); sin innerHTML
+bridge/captures.js     módulo «Captura»: fotos (.png) y videos (.webm) en local/capturas/ (solo nombres simples), escritura por trozos
 bridge/alerts.js       alertas que pide la IA (pestaña Alertas, interruptor «IA» en FRAP_HOME/alerts/ai.json): bandeja FRAP_HOME/alerts/inbox → evento `alert` a la UI, skill frap-alertas
 bridge/frap-alert.js   CLI para agentes (skill frap-alertas): ya / en / a-las / diaria / list
 integrations/wordpress/frap-wordpress/  plugin de WordPress (PHP) del lado del sitio: se publica en su propio repo con git subtree (ver su README)

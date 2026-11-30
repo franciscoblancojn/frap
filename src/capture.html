@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FRAP · Captura</title>
+  <link rel="icon" href="favicon.svg">
+  <style>
+    :root {
+      --bg: #0f1117; --bg-2: #161922; --bg-3: #1d2130; --bg-hover: #262b3d; --line: #2a2f40;
+      --fg: #e6e8ef; --fg-2: #9aa1b5; --accent: #7aa2f7; --ok: #9ece6a; --warn: #e0af68; --err: #f7768e;
+      --mono: ui-monospace, 'JetBrains Mono', 'Fira Code', monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+    button, select, input { font: inherit; color: inherit; }
+    button { background: var(--bg-3); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+    button:hover:not(:disabled) { background: var(--bg-hover); }
+    button:disabled { opacity: .45; cursor: default; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #10131c; font-weight: 600; }
+    button.danger { background: var(--err); border-color: var(--err); color: #10131c; font-weight: 600; }
+    button.on { background: var(--accent); border-color: var(--accent); color: #10131c; }
+    select { background: var(--bg-3); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+    .grow { flex: 1; }
+    .hidden { display: none !important; }
+
+    /* ---- controles (ventana pequeña) ---- */
+    #ctl { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; height: 100%; }
+    .head { display: flex; align-items: center; gap: 8px; }
+    .head b { font-size: 14px; }
+    .hint { color: var(--fg-2); font-size: 12px; line-height: 1.35; }
+    .screens { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .screen { display: inline-flex; align-items: center; gap: 6px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: 3px 4px 3px 10px; font-size: 12px; }
+    .screen button { border: none; background: none; padding: 0 5px; color: var(--fg-2); }
+    .big { display: flex; gap: 10px; }
+    .big button { flex: 1; padding: 14px 8px; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .big button span { font-size: 26px; line-height: 1; }
+    .rec { display: flex; align-items: center; gap: 10px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+    .rec .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--err); animation: blink 1s infinite; }
+    .rec.paused .dot { background: var(--warn); animation: none; }
+    .rec .time { font: 600 18px var(--mono); }
+    @keyframes blink { 50% { opacity: .25; } }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .msg { font-size: 12px; color: var(--fg-2); min-height: 16px; }
+    .msg.err { color: var(--err); }
+    .msg.ok { color: var(--ok); }
+
+    /* ---- editor de foto ---- */
+    #ed { display: flex; flex-direction: column; height: 100%; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
+    .bar .sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
+    .sw { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+    .sw.on { border-color: var(--fg); }
+    .zoom { font: 12px var(--mono); color: var(--fg-2); min-width: 44px; text-align: center; }
+    #stage { flex: 1; overflow: auto; position: relative; background: repeating-conic-gradient(#1a1d27 0% 25%, #14161e 0% 50%) 0 0 / 20px 20px; }
+    #stage canvas { display: block; margin: 0 auto; box-shadow: 0 0 0 1px var(--line); }
+    #stage.select canvas { cursor: crosshair; }
+    #stage.pen canvas { cursor: crosshair; }
+    #stage.hand canvas { cursor: grab; }
+    .foot { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--bg-2); border-top: 1px solid var(--line); font-size: 12px; color: var(--fg-2); }
+  </style>
+</head>
+<body>
+  <div id="ctl"></div>
+  <div id="ed" class="hidden"></div>
+  <script src="capture.js"></script>
+</body>
+</html>

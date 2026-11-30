@@ -6,6 +6,7 @@ Plugin de WordPress que conecta el sitio con [FRAP](https://github.com/francisco
 
 - Cada token vence solo: **24 horas por defecto** (de 1 hora a 30 días). Se renueva sin cambiar su valor, así FRAP sigue funcionando.
 - **Permisos por recurso** (entradas, páginas, medios, categorías, etiquetas, comentarios, usuarios, plugins y, con WooCommerce, productos, categorías de productos, cupones, pedidos y clientes) y por acción (ver, crear, editar, eliminar).
+- **Productos: qué campos se pueden editar**, por grupos (precios, inventario, descripciones, imágenes…). Lo que no está permitido responde 403 sin cambiar nada.
 - **Por defecto, solo lectura.** Lo que tiene datos personales (usuarios, pedidos, clientes) empieza apagado.
 - Del token solo se guarda el hash: el valor se muestra una vez, al crearlo. Se puede revocar al instante.
 - Toda petición queda en la pestaña **Actividad**.

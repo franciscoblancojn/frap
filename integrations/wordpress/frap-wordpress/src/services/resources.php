@@ -19,6 +19,89 @@ class FRAPWP_RESOURCES
         'delete' => 'Eliminar',
     ];
 
+    /**
+     * Grupos de campos que un token puede cambiar al EDITAR (recurso => grupo => label, fields, default).
+     * Solo aplican a «Editar» (crear no se limita). Un campo que no está en ningún grupo no se puede editar.
+     * Los tokens creados antes de esto (sin «fields» guardado) pueden editar todos los grupos.
+     */
+    public static function field_groups($resource)
+    {
+        $groups = [
+            'products' => [
+                'name' => ['label' => 'Nombre y slug', 'fields' => ['name', 'slug'], 'default' => true],
+                'content' => ['label' => 'Descripciones', 'fields' => ['description', 'short_description', 'purchase_note'], 'default' => true],
+                'status' => ['label' => 'Estado y visibilidad', 'fields' => ['status', 'featured', 'catalog_visibility', 'menu_order', 'reviews_allowed', 'date_created', 'date_created_gmt'], 'default' => true],
+                'prices' => ['label' => 'Precios y ofertas', 'fields' => ['regular_price', 'sale_price', 'date_on_sale_from', 'date_on_sale_from_gmt', 'date_on_sale_to', 'date_on_sale_to_gmt', 'cogs_value'], 'default' => true],
+                'stock' => ['label' => 'Inventario', 'fields' => ['manage_stock', 'stock_quantity', 'stock_status', 'backorders', 'low_stock_amount', 'sold_individually'], 'default' => true],
+                'sku' => ['label' => 'SKU y códigos', 'fields' => ['sku', 'global_unique_id'], 'default' => true],
+                'shipping' => ['label' => 'Envío (peso, medidas, clase)', 'fields' => ['weight', 'dimensions', 'shipping_class'], 'default' => true],
+                'taxes' => ['label' => 'Impuestos', 'fields' => ['tax_status', 'tax_class'], 'default' => true],
+                'taxonomies' => ['label' => 'Categorías, etiquetas y marcas', 'fields' => ['categories', 'tags', 'brands'], 'default' => true],
+                'images' => ['label' => 'Imágenes', 'fields' => ['images', 'image'], 'default' => true],
+                'attributes' => ['label' => 'Atributos', 'fields' => ['attributes', 'default_attributes'], 'default' => true],
+                'related' => ['label' => 'Relacionados (upsells, ventas cruzadas, agrupados)', 'fields' => ['upsell_ids', 'cross_sell_ids', 'grouped_products'], 'default' => true],
+                'type' => ['label' => 'Tipo, virtual, descargas y externo', 'fields' => ['type', 'virtual', 'downloadable', 'downloads', 'download_limit', 'download_expiry', 'external_url', 'button_text', 'parent_id'], 'default' => false],
+                'meta' => ['label' => 'Metadatos (meta_data de otros plugins)', 'fields' => ['meta_data'], 'default' => false],
+            ],
+        ];
+        $groups = apply_filters('frapwp_field_groups', $groups);
+        return isset($groups[$resource]) && is_array($groups[$resource]) ? $groups[$resource] : [];
+    }
+
+    /** Parámetros que no son campos (no se revisan al editar). */
+    const NOT_FIELDS = ['id', 'product_id', 'context', '_fields', '_frap_links', '_method', 'rest_route', '_locale'];
+
+    /** Grupos que el token puede editar en el recurso, o null si no se limita (recurso sin grupos o token anterior). */
+    public static function allowed_groups($token, $resource)
+    {
+        $groups = self::field_groups($resource);
+        if (!$groups) {
+            return null;
+        }
+        $perm = $token['permissions'][$resource] ?? [];
+        if (!isset($perm['fields']) || !is_array($perm['fields'])) {
+            return null; // token creado antes de los grupos: puede todo, como antes
+        }
+        $out = [];
+        foreach ($groups as $g => $def) {
+            if (!empty($perm['fields'][$g])) {
+                $out[] = $g;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Campos de una edición que el token NO puede cambiar: [campo => etiqueta del grupo o null si no es de ninguno].
+     * $params: los parámetros de la petición (cuerpo y query).
+     */
+    public static function denied_fields($token, $resource, $params)
+    {
+        $allowed = self::allowed_groups($token, $resource);
+        if (null === $allowed || !is_array($params)) {
+            return [];
+        }
+        $groups = self::field_groups($resource);
+        $map = [];
+        foreach ($groups as $g => $def) {
+            foreach ($def['fields'] as $f) {
+                $map[$f] = $g;
+            }
+        }
+        $denied = [];
+        foreach (array_keys($params) as $field) {
+            $field = (string) $field;
+            if (in_array($field, self::NOT_FIELDS, true)) {
+                continue;
+            }
+            $g = $map[$field] ?? null;
+            if (null === $g || !in_array($g, $allowed, true)) {
+                $denied[$field] = null === $g ? null : $groups[$g]['label'];
+            }
+        }
+        return $denied;
+    }
+
     public static function all()
     {
         $list = [
@@ -57,6 +140,12 @@ class FRAPWP_RESOURCES
         $out = [];
         foreach (self::all() as $key => $r) {
             $out[$key] = ['read' => !empty($r['read']), 'create' => false, 'update' => false, 'delete' => false];
+            $groups = self::field_groups($key);
+            if ($groups) {
+                $out[$key]['fields'] = array_map(function ($def) {
+                    return !empty($def['default']);
+                }, $groups);
+            }
         }
         return $out;
     }
@@ -77,6 +166,15 @@ class FRAPWP_RESOURCES
             }
             if (!$perm['read']) {
                 $perm = ['read' => false, 'create' => false, 'update' => false, 'delete' => false];
+            }
+            // campos que puede cambiar al editar: lo que no llega queda apagado
+            $groups = self::field_groups($key);
+            if ($groups) {
+                $fields = isset($row['fields']) && is_array($row['fields']) ? $row['fields'] : [];
+                $perm['fields'] = [];
+                foreach ($groups as $g => $def) {
+                    $perm['fields'][$g] = !empty($fields[$g]);
+                }
             }
             $out[$key] = $perm;
         }
@@ -100,6 +198,18 @@ class FRAPWP_RESOURCES
                 }
             }
             $out[$key] = ['label' => $r['label'], 'allowed' => $acts, 'available' => $r['actions']];
+            $groups = self::field_groups($key);
+            if ($groups && in_array('update', $acts, true)) {
+                $allowed = self::allowed_groups($token, $key);
+                $out[$key]['fields'] = [];
+                foreach ($groups as $g => $def) {
+                    $out[$key]['fields'][$g] = [
+                        'label' => $def['label'],
+                        'fields' => $def['fields'],
+                        'allowed' => null === $allowed || in_array($g, $allowed, true),
+                    ];
+                }
+            }
         }
         return $out;
     }

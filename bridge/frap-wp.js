@@ -71,7 +71,20 @@ async function main(argv) {
   const s = site(first);
   if (!cmd || cmd === 'info') {
     const i = await wp.info(s);
-    const allowed = Object.entries(i.resources || {}).map(([k, r]) => `  ${k.padEnd(20)} ${r.allowed.length ? r.allowed.join(', ') : '—'}${r.available.length > r.allowed.length ? `   (no permitido: ${r.available.filter((a) => !r.allowed.includes(a)).join(', ')})` : ''}`);
+    const allowed = Object.entries(i.resources || {}).map(([k, r]) => {
+      let line = `  ${k.padEnd(20)} ${r.allowed.length ? r.allowed.join(', ') : '—'}${r.available.length > r.allowed.length ? `   (no permitido: ${r.available.filter((a) => !r.allowed.includes(a)).join(', ')})` : ''}`;
+      // plugin ≥ 1.1: al editar, solo los grupos de campos permitidos (un campo fuera de ellos da 403)
+      if (r.fields && typeof r.fields === 'object') {
+        const groups = Object.values(r.fields);
+        const yes = groups.filter((g) => g.allowed);
+        const no = groups.filter((g) => !g.allowed);
+        if (no.length) {
+          line += `\n${' '.repeat(23)}al editar solo puede cambiar: ${yes.length ? yes.map((g) => `${g.label} [${g.fields.join(', ')}]`).join(' · ') : 'ningún campo'}`;
+          line += `\n${' '.repeat(23)}no puede: ${no.map((g) => g.label).join(' · ')}`;
+        }
+      }
+      return line;
+    });
     const left = Math.max(0, i.token.expires - i.now);
     console.log(`${i.name} — ${i.site}
 WordPress ${i.wordpress}${i.woocommerce ? ` · WooCommerce ${i.woocommerce}` : ''} · plugin frap-wordpress ${i.plugin}

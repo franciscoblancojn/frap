@@ -84,10 +84,36 @@ function FRAPWP_permissions_table($perm)
                         </td>
                     <?php endforeach; ?>
                 </tr>
+                <?php
+                $groups = FRAPWP_RESOURCES::field_groups($key);
+                if ($groups && in_array('update', $r['actions'], true)) :
+                    // tokens anteriores (sin «fields» guardado): todos los grupos
+                    $fields = isset($perm[$key]['fields']) && is_array($perm[$key]['fields']) ? $perm[$key]['fields'] : array_fill_keys(array_keys($groups), true);
+                    $editing = !empty($perm[$key]['update']);
+                ?>
+                    <tr class="frapwp-fields-row<?= $editing ? '' : ' frapwp-off' ?>" data-resource="<?= esc_attr($key) ?>">
+                        <td colspan="<?= count(FRAPWP_RESOURCES::ACTIONS) + 1 ?>">
+                            <div class="frapwp-fields-head">
+                                <strong>Al editar <?= esc_html(strtolower($r['label'])) ?>, puede cambiar:</strong>
+                                <button type="button" class="button-link frapwp-fields-all" data-on="1">Todos</button> ·
+                                <button type="button" class="button-link frapwp-fields-all" data-on="0">Ninguno</button>
+                                <span class="frapwp-muted frapwp-fields-hint">(activa «Editar» para elegir)</span>
+                            </div>
+                            <div class="frapwp-fields">
+                                <?php foreach ($groups as $g => $def) : ?>
+                                    <label title="<?= esc_attr(implode(', ', $def['fields'])) ?>">
+                                        <input type="checkbox" class="frapwp-field" name="perm[<?= esc_attr($key) ?>][fields][<?= esc_attr($g) ?>]" value="1" <?php checked(!empty($fields[$g])); ?>>
+                                        <?= esc_html($def['label']) ?>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </td>
+                    </tr>
+                <?php endif; ?>
             <?php endforeach; ?>
         </tbody>
     </table>
-    <p class="description">Para crear, editar o eliminar hace falta poder ver. Los cambios se hacen con el usuario que creó el token y quedan en «Actividad».</p>
+    <p class="description">Para crear, editar o eliminar hace falta poder ver. En productos, «Editar» solo cambia los campos marcados (pasa el ratón por cada grupo para ver sus campos; un campo que no está en ningún grupo no se puede editar). Los cambios se hacen con el usuario que creó el token y quedan en «Actividad».</p>
 <?php
 }
 

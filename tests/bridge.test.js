@@ -2133,7 +2133,10 @@ test('wp.*: conexiones WordPress (plugin frap-wordpress), interruptores Activa/I
         return json(200, {
           site: 'http://x', name: 'Tienda de prueba', plugin: '1.0.0', wordpress: '6.9', woocommerce: '10.4.3', now: 1000,
           token: { name: 'FRAP', expires: 1000 + 23 * 3600, hours: 24 },
-          resources: { posts: { label: 'Entradas', allowed: ['read'], available: ['read', 'create', 'update', 'delete'] } },
+          resources: {
+            posts: { label: 'Entradas', allowed: ['read'], available: ['read', 'create', 'update', 'delete'] },
+            products: { label: 'Productos', allowed: ['read', 'update'], available: ['read', 'create', 'update', 'delete'], fields: { prices: { label: 'Precios y ofertas', fields: ['regular_price', 'sale_price'], allowed: true }, name: { label: 'Nombre y slug', fields: ['name', 'slug'], allowed: false } } },
+          },
         });
       }
       if (route === '/frap/v1/posts' && req.method === 'GET') return json(200, posts, { 'X-WP-Total': '1', 'X-WP-TotalPages': '1' });
@@ -2183,6 +2186,8 @@ test('wp.*: conexiones WordPress (plugin frap-wordpress), interruptores Activa/I
   assert.match(r.stdout, /Tienda de prueba/);
   assert.match(r.stdout, /vence en 23 h 0 min/);
   assert.match(r.stdout, /posts\s+read\s+\(no permitido: create, update, delete\)/);
+  assert.match(r.stdout, /al editar solo puede cambiar: Precios y ofertas \[regular_price, sale_price\]/);
+  assert.match(r.stdout, /no puede: Nombre y slug/);
   r = await cli('tienda', 'get', 'posts', 'search=hola', '_fields=id,title');
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), posts);
@@ -2256,4 +2261,40 @@ test('export.creds / import.creds: integraciones WordPress con el token cifrado 
   assert.equal((await client.call('wp.list')).sites.find((s) => s.id === 'exportable').hasToken, false);
   await assert.rejects(client.call('wp.check', { id: 'exportable' }), /no tiene token/);
   await client.call('wp.delete', { id: 'exportable' });
+});
+
+test('capture.*: fotos y videos en local/capturas (por trozos, nombres libres, solo nombres simples) y fuera del zip', async () => {
+  const dir = path.join(root, 'local', 'capturas');
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+  let r = await client.call('capture.write', { name: 'captura-1.png', data: png.toString('base64'), unique: true, last: true });
+  assert.equal(r.name, 'captura-1.png');
+  await client.waitFor((e) => e.ev === 'captures');
+  r = await client.call('capture.write', { name: 'captura-1.png', data: png.toString('base64'), unique: true });
+  assert.equal(r.name, 'captura-1 (2).png', 'no pisa: busca un nombre libre');
+  await assert.rejects(client.call('capture.write', { name: 'captura-1.png', data: 'AA==' }), /EEXIST|existe/);
+  // video por trozos: crear vacío, agregar, cerrar
+  r = await client.call('capture.write', { name: 'video.webm', data: '', unique: true });
+  await client.call('capture.write', { name: r.name, data: Buffer.from('abc').toString('base64'), append: true });
+  await client.call('capture.write', { name: r.name, data: Buffer.from('def').toString('base64'), append: true, last: true });
+  assert.equal(fs.readFileSync(path.join(dir, 'video.webm'), 'utf8'), 'abcdef');
+  const list = await client.call('capture.list', {});
+  assert.equal(list.dir, dir);
+  assert.deepEqual(list.items.map((i) => [i.name, i.kind]).sort(), [['captura-1 (2).png', 'foto'], ['captura-1.png', 'foto'], ['video.webm', 'video']]);
+  assert.equal((await client.call('capture.read', { name: 'captura-1.png' })).data, png.toString('base64'));
+  await assert.rejects(client.call('capture.read', { name: 'video.webm' }), /Solo se leen fotos/);
+  // solo nombres simples con extensión png/webm: nada de rutas
+  for (const bad of ['../x.png', '/etc/passwd', 'a/b.png', 'x.sh', '.oculto.png', 'x.png/..', '']) {
+    await assert.rejects(client.call('capture.write', { name: bad, data: 'AA==' }), /inválido/, bad);
+    await assert.rejects(client.call('capture.delete', { name: bad }), /inválido/, bad);
+  }
+  await assert.rejects(client.call('capture.rename', { name: 'video.webm', to: 'video.png' }), /extensión/);
+  r = await client.call('capture.rename', { name: 'captura-1 (2).png', to: 'pantalla login.png' });
+  assert.equal(r.name, 'pantalla login.png');
+  // el zip de local/ no lleva los videos (pesan demasiado), sí las fotos
+  const zipList = (await client.call('local.export', {}));
+  const buf = Buffer.from(zipList.data, 'base64').toString('latin1');
+  assert.ok(buf.includes('local/capturas/captura-1.png'));
+  assert.ok(!buf.includes('local/capturas/video.webm'));
+  await client.call('capture.delete', { name: 'pantalla login.png' });
+  assert.ok(!fs.existsSync(path.join(dir, 'pantalla login.png')));
 });

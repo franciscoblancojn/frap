@@ -29,6 +29,7 @@ const apiReq = require('./api');
 const team = require('./team');
 const todos = require('./todos');
 const messages = require('./messages');
+const captures = require('./captures');
 const alerts = require('./alerts');
 const remote = require('./remote');
 
@@ -1814,6 +1815,18 @@ const ops = {
   },
   // ----- módulo Mensajes (local/mensajes): para personas y de pull requests -----
   /** {file, cli, skill, acciones: [[k, ico, label]], mensajes: [… pendientes primero]} */
+  // ---------- Captura: fotos y videos de la pantalla en local/capturas/ ----------
+  'capture.list': () => captures.list(),
+  /** {name, data (base64), append?, unique?}: unique (solo el primer trozo) busca un nombre libre. Avisa {ev:'captures'} al terminar (last). */
+  'capture.write': ({ name, data, append, unique, last }) => {
+    const n = unique && !append ? captures.freeName(name) : name;
+    const r = captures.write({ name: n, data, append });
+    if (last) broadcast({ ev: 'captures' });
+    return r;
+  },
+  'capture.read': ({ name }) => captures.read(name),
+  'capture.delete': ({ name }) => { const r = captures.remove(name); broadcast({ ev: 'captures' }); return r; },
+  'capture.rename': ({ name, to }) => { const r = captures.rename(name, to); broadcast({ ev: 'captures' }); return r; },
   'msgs.list': () => ({ file: messages.MSG_FILE, cli: messages.CLI, skill: messages.skillStatus(), acciones: messages.PR_ACCIONES, mensajes: messages.list() }),
   /** Crea (sin id) o edita: {tipo, titulo, texto, para, person, pr: {url, accion}, session, estado}. → el mensaje */
   'msgs.save': ({ msg }) => { const m = messages.upsert(msg); broadcast({ ev: 'msgs' }); return m; },

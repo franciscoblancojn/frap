@@ -107,3 +107,12 @@
 .frapwp-steps li {
     margin-bottom: 6px;
 }
+
+/* Campos que se pueden editar (productos) */
+.frapwp-fields-row td { padding-top: 4px; padding-left: 24px; }
+.frapwp-fields-head { margin-bottom: 6px; }
+.frapwp-fields-hint { display: none; }
+.frapwp-fields-row.frapwp-off .frapwp-fields-hint { display: inline; }
+.frapwp-fields-row.frapwp-off .frapwp-fields, .frapwp-fields-row.frapwp-off .frapwp-fields-all { opacity: .45; pointer-events: none; }
+.frapwp-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 16px; }
+.frapwp-fields label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

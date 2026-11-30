@@ -49,6 +49,24 @@ class FRAPWP_PROXY
             return self::fail($request, $token, 403, 'frapwp_forbidden', 'El token no tiene permiso para ' . FRAPWP_RESOURCES::ACTION_LABELS[$action] . ' en ' . $def['label'] . '. Se cambia en WordPress → FRAP → Tokens.');
         }
 
+        // Editar: solo los grupos de campos que permite el token (cuerpo y query: WordPress los mezcla)
+        if ('update' === $action && FRAPWP_RESOURCES::field_groups($resource)) {
+            $json = $request->get_json_params();
+            $params = array_merge($request->get_query_params(), is_array($json) ? $json : $request->get_body_params());
+            $denied = FRAPWP_RESOURCES::denied_fields($token, $resource, $params);
+            if ($denied) {
+                $list = [];
+                foreach ($denied as $field => $group) {
+                    $list[] = $field . ' (' . (null === $group ? 'campo no permitido' : $group) . ')';
+                }
+                $can = [];
+                foreach ((array) FRAPWP_RESOURCES::allowed_groups($token, $resource) as $g) {
+                    $can[] = FRAPWP_RESOURCES::field_groups($resource)[$g]['label'];
+                }
+                return self::fail($request, $token, 403, 'frapwp_fields', 'El token no puede editar estos campos de ' . $def['label'] . ': ' . implode(', ', $list) . '. Puede editar: ' . ($can ? implode(' · ', $can) : 'ningún campo') . '. Se cambia en WordPress → FRAP → Tokens.');
+            }
+        }
+
         $route = $def['route'] . ($id ? '/' . $id : '') . ('' !== $sub ? '/' . $sub . ($subid ? '/' . $subid : '') : '');
         $inner = new WP_REST_Request($request->get_method(), $route);
         $query = $request->get_query_params();

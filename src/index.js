@@ -437,7 +437,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -2331,6 +2331,7 @@
     todos: () => renderTodosTab(),
     msgs: () => renderMsgsTab(),
     remote: () => renderRemoteTab(),
+    capture: () => renderCaptureTab(),
     prompts: renderPrompts,
     actions: renderActions,
     pages: renderPages,
@@ -10557,6 +10558,223 @@
     m.forEach((row, y) => row.forEach((dark, x) => { if (dark) g.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale); }));
     return cv;
   }
+  // ======================================================================
+  // Captura (pestaña del panel derecho): fotos y videos de la pantalla en local/capturas/
+  // La captura la hace la ventana emergente src/capture.html (getDisplayMedia: en Wayland es la única vía); le pasa
+  // aquí lo que guarda (postMessage) y esto lo sube al bridge por trozos (capture.write).
+  // ======================================================================
+  let capInfo = null; // capture.list
+  let capWin = null; // la ventana de Captura
+  let capState = null; // lo que contó la ventana: {screens, target, mode, rec}
+  let capOpenId = null; // la captura abierta (detalle) en la lista
+  const CAP_FEATURES = 'popup,width=460,height=400';
+  async function loadCaptures() {
+    try { capInfo = await Bridge.call('capture.list', {}); } catch (e) { capInfo = { error: e.message, items: [] }; }
+    renderCapture();
+  }
+  function renderCapture() { if (state.ui.rtab === 'capture' && !state.ui.hideRight) renderRight(); }
+  Bridge.on('captures', () => loadCaptures());
+  const capAlive = () => !!(capWin && !capWin.closed);
+  /** Abre (o trae al frente) la ventana de Captura. Si ya estaba abierta, la reutiliza: sus pantallas siguen conectadas. */
+  function capOpen() {
+    const url = new URL('capture.html', location.href).href;
+    let w = capAlive() ? capWin : null;
+    if (!w) {
+      try { w = window.open('', 'frap-capture', CAP_FEATURES); } catch (_) { w = null; }
+      if (!w) { toast('El navegador bloqueó la ventana de Captura: permite las ventanas emergentes de FRAP', 'err'); return null; }
+      let blank = false;
+      try { blank = w.location.href === 'about:blank'; } catch (_) { blank = false; } // otra página (file://): ya es Captura
+      if (blank) w.location.href = url;
+    }
+    capWin = w;
+    try { w.focus(); } catch (_) { /* */ }
+    renderCapture();
+    return w;
+  }
+  function capCmd(cmd, extra) {
+    if (!capAlive()) { toast('Abre la ventana de Captura (📸 Tomar captura)', 'err'); return; }
+    capWin.postMessage({ frap: 'cap-cmd', cmd, ...(extra || {}) }, '*');
+    if (cmd === 'photo') { try { capWin.focus(); } catch (_) { /* */ } }
+  }
+  /** Un Blob a base64 (por partes: String.fromCharCode con arrays enormes revienta la pila). */
+  async function blobB64(blob) {
+    const u8 = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  const CAP_CHUNK = 4 * 1024 * 1024;
+  /** Sube un blob a local/capturas/<name>: create (nombre libre, primer trozo) o append. → nombre final */
+  async function capUpload(name, blob, { create, last }) {
+    let n = name;
+    if (!blob.size) {
+      const r = await Bridge.call('capture.write', { name: n, data: '', append: !create, unique: !!create, last: !!last });
+      return r.name;
+    }
+    for (let off = 0; off < blob.size; off += CAP_CHUNK) {
+      const first = create && off === 0;
+      const end = off + CAP_CHUNK >= blob.size;
+      const r = await Bridge.call('capture.write', { name: n, data: await blobB64(blob.slice(off, off + CAP_CHUNK)), append: !first, unique: first, last: !!last && end });
+      n = r.name;
+    }
+    return n;
+  }
+  window.addEventListener('message', async (e) => {
+    const d = e.data;
+    if (!d || d.frap !== 'cap' || !e.source) return;
+    let mine = e.source === capWin;
+    if (!mine) { try { mine = e.source.opener === window; } catch (_) { mine = false; } } // tras recargar FRAP, la ventana sigue abierta
+    if (!mine) return;
+    capWin = e.source;
+    const reply = (ok, data) => { try { e.source.postMessage({ frap: 'cap-re', re: d.id, ok, ...(ok ? { data } : { error: data }) }, '*'); } catch (_) { /* se cerró */ } };
+    if (d.type === 'hello' || d.type === 'state') {
+      const was = JSON.stringify(capState);
+      capState = d.type === 'state' ? { screens: d.screens || [], target: d.target || 'all', mode: d.mode, rec: d.rec } : capState || { screens: [], target: 'all' };
+      if (was !== JSON.stringify(capState)) renderCapture();
+      return;
+    }
+    if (d.type === 'closed') { capState = null; capWin = null; renderCapture(); return; }
+    if (!Bridge.ready) { reply(false, 'Bridge desconectado'); return; }
+    try {
+      if (d.type === 'save') { // foto
+        const name = await capUpload(d.name, d.blob, { create: true, last: true });
+        reply(true, { name });
+        toast(`📸 Captura guardada: ${name}`, 'ok');
+      } else if (d.type === 'vopen') reply(true, { name: await capUpload(d.name, new Blob([]), { create: true }) });
+      else if (d.type === 'vchunk') { await capUpload(d.name, d.blob, {}); reply(true, {}); }
+      else if (d.type === 'vclose') {
+        await capUpload(d.name, new Blob([]), { last: true });
+        reply(true, {});
+        toast(`🎥 Video guardado: ${d.name}`, 'ok');
+      } else reply(false, 'Acción desconocida');
+    } catch (err) { reply(false, err.message); }
+  });
+  setInterval(() => { if (capState && !capAlive() && capWin) { capState = null; capWin = null; renderCapture(); } }, 2000);
+  const capUrl = (it) => `file://${it.path.split('/').map(encodeURIComponent).join('/')}`;
+  // Si el navegador no puede leer el archivo por file:// (p. ej. Chromium de snap fuera de $HOME), la foto se pide al bridge
+  const capBlobUrls = new Map(); // `${name}|${mtime}` → blob: URL
+  async function capImgFallback(img, it) {
+    if (img.dataset.fallback) return;
+    img.dataset.fallback = '1';
+    const key = `${it.name}|${it.mtime}`;
+    try {
+      if (!capBlobUrls.has(key)) {
+        const r = await Bridge.call('capture.read', { name: it.name });
+        const bin = atob(r.data);
+        const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        capBlobUrls.set(key, URL.createObjectURL(new Blob([u8], { type: 'image/png' })));
+      }
+      img.src = capBlobUrls.get(key);
+    } catch (_) { /* sin imagen */ }
+  }
+  async function capCopy(it) {
+    try {
+      const r = await Bridge.call('capture.read', { name: it.name });
+      const bin = atob(r.data);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([u8], { type: 'image/png' }) })]);
+      toast('📋 Imagen copiada', 'ok');
+    } catch (e) { toast(`No se pudo copiar: ${e.message}`, 'err'); }
+  }
+  async function capEdit(it) {
+    let blob;
+    try {
+      const r = await Bridge.call('capture.read', { name: it.name });
+      const bin = atob(r.data);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      blob = new Blob([u8], { type: 'image/png' });
+    } catch (e) { toast(e.message, 'err'); return; }
+    const fresh = !capAlive();
+    if (!capOpen()) return;
+    // recién abierta: espera a que cargue (su «hello») antes de mandarle la imagen
+    const send = () => capWin.postMessage({ frap: 'cap-cmd', cmd: 'edit', blob, name: it.name }, '*');
+    if (!fresh) { send(); return; }
+    const t0 = Date.now();
+    const iv = setInterval(() => { if (capState || Date.now() - t0 > 8000) { clearInterval(iv); if (capAlive()) send(); } }, 150);
+  }
+  async function capDelete(it) {
+    if (!(await confirmBox(`¿Borrar ${it.name}?`, 'Se borra de local/capturas (no va a la papelera).'))) return;
+    try { await Bridge.call('capture.delete', { name: it.name }); if (capOpenId === it.name) capOpenId = null; } catch (e) { toast(e.message, 'err'); }
+  }
+  async function capRename(it) {
+    const ext = it.name.match(/\.[^.]+$/)[0];
+    const v = await askText('Renombrar captura', `Nombre (sin ${ext})`, it.name.slice(0, -ext.length));
+    if (v == null || !v.trim() || `${v.trim()}${ext}` === it.name) return;
+    try { const r = await Bridge.call('capture.rename', { name: it.name, to: `${v.trim()}${ext}` }); if (capOpenId === it.name) capOpenId = r.name; } catch (e) { toast(e.message, 'err'); }
+  }
+  function capMenu(ev, it) {
+    ev.stopPropagation();
+    popMenu(ev, [
+      { label: '↗ Abrir', action: () => window.open(capUrl(it), '_blank') },
+      it.kind === 'foto' && { label: '📋 Copiar imagen', action: () => capCopy(it) },
+      it.kind === 'foto' && { label: '✏ Editar (recortar, pintar)', action: () => capEdit(it) },
+      { label: '✎ Renombrar', action: () => capRename(it) },
+      { label: '📂 Mostrar en la carpeta', action: () => Bridge.call('open.folder', { path: it.path }).catch((e) => toast(e.message, 'err')) },
+      { label: '🗑 Borrar', danger: true, action: () => capDelete(it) },
+    ].filter(Boolean));
+  }
+  function renderCaptureTab() {
+    const open = capAlive();
+    const st = open ? capState : null;
+    const head = section('📸 Captura', h('button.mini.primary', { title: open ? 'Traer al frente la ventana de Captura' : 'Abrir la ventana de Captura (foto o video)', onclick: () => capOpen() }, '📸 Tomar captura'));
+    const out = [head];
+    if (st) {
+      const screens = st.screens || [];
+      const rec = st.rec;
+      const sel = h('select.cap-target', { title: 'Pantalla para capturar y grabar', disabled: !!rec, onchange: (e) => capCmd('target', { target: e.target.value }) },
+        h('option', { value: 'all' }, screens.length > 1 ? `🖥 Todas (${screens.length}) a la vez` : '🖥 La pantalla conectada'),
+        screens.length > 1 ? screens.map((s) => h('option', { value: s.id }, `🖥 ${s.name}`)) : null);
+      sel.value = st.target || 'all';
+      out.push(h('div.cap-live',
+        h('div.cap-row', h('span.cap-dot'), h('span.grow', screens.length ? `Ventana abierta · ${screens.length} pantalla${screens.length === 1 ? '' : 's'} conectada${screens.length === 1 ? '' : 's'}` : 'Ventana abierta · sin pantallas conectadas (se conecta al tomar la primera)')),
+        screens.length > 1 ? h('label.cap-row', h('span', 'Pantalla:'), sel) : null,
+        rec
+          ? h(`div.cap-row.cap-rec${rec.paused ? '.paused' : ''}`, h('span.cap-recdot'), h('b', fmtCountdown(Math.round((rec.elapsed || 0) / 1000))), h('span.grow', rec.paused ? 'En pausa' : 'Grabando'),
+            rec.paused ? h('button.mini.primary', { onclick: () => capCmd('resume') }, '▶ Continuar') : h('button.mini', { onclick: () => capCmd('pause') }, '⏸ Pausar'),
+            h('button.mini.danger', { onclick: () => capCmd('stop') }, '⏹ Detener'))
+          : st.mode === 'editor' ? h('div.cap-row.muted', '✏ Editando una foto en la ventana de Captura')
+            : h('div.cap-row', h('button.mini', { disabled: !screens.length, title: screens.length ? 'Foto de la pantalla elegida (se abre el editor)' : 'Primero conecta una pantalla en la ventana', onclick: () => capCmd('photo') }, '📷 Foto'),
+              h('button.mini', { disabled: !screens.length, title: screens.length ? 'Grabar la pantalla elegida' : 'Primero conecta una pantalla en la ventana', onclick: () => capCmd('video') }, '🎥 Video'))));
+    } else {
+      out.push(h('div.cap-hint', '«📸 Tomar captura» abre una ventana con 📷 Foto (eliges la región, recortas, acercas y pintas con el lápiz) y 🎥 Video (pausar, continuar y detener). La primera vez el sistema pregunta qué pantalla compartir; con varias pantallas puedes conectarlas todas y elegir aquí cuál grabar.'));
+    }
+    if (!capInfo) { if (Bridge.ready) loadCaptures(); out.push(h('div.empty-list', Bridge.ready ? 'Cargando…' : 'Bridge desconectado.')); return out; }
+    if (capInfo.error) { out.push(h('div.empty-list', capInfo.error)); return out; }
+    const items = capInfo.items || [];
+    out.push(section(`Guardadas${items.length ? ` (${items.length})` : ''}`, h('button.icon.mini', { title: `Abrir la carpeta ${tilde(capInfo.dir)}`, onclick: () => Bridge.call('open.folder', { path: capInfo.dir }).catch((e) => toast(e.message, 'err')) }, '📂')));
+    if (!items.length) { out.push(h('div.empty-list', 'Aún no hay capturas. Se guardan en local/capturas/ (fuera de git).')); return out; }
+    out.push(h('div.cap-list', items.map((it) => {
+      const isOpen = capOpenId === it.name;
+      const when = new Date(it.mtime).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const thumb = it.kind === 'foto'
+        ? h('img.cap-thumb', { src: capBlobUrls.get(`${it.name}|${it.mtime}`) || capUrl(it), alt: '', loading: 'lazy', onerror: (e) => capImgFallback(e.target, it) })
+        : h('video.cap-thumb', { src: capUrl(it), preload: 'metadata', muted: true });
+      return h(`div.cap-item${isOpen ? '.open' : ''}`, {
+        title: `${it.name}\n${fmtBytes(it.size)} · ${when}\nClic: ver · doble clic: abrir · clic derecho: más`,
+        onclick: () => { capOpenId = isOpen ? null : it.name; renderCapture(); },
+        ondblclick: () => window.open(capUrl(it), '_blank'),
+        oncontextmenu: (e) => capMenu(e, it),
+      },
+      h('div.cap-row1', thumb,
+        h('div.cap-meta', h('div.cap-name', `${it.kind === 'foto' ? '📷' : '🎥'} ${it.name}`), h('div.cap-sub', `${when} · ${fmtBytes(it.size)}`)),
+        it.kind === 'foto' ? h('button.icon.mini', { title: 'Copiar imagen', onclick: (e) => { e.stopPropagation(); capCopy(it); } }, '📋') : null,
+        h('button.icon.mini', { title: 'Más', onclick: (e) => capMenu(e, it) }, '⋯')),
+      isOpen ? h('div.cap-detail', it.kind === 'foto'
+        ? h('img.cap-big', { src: capBlobUrls.get(`${it.name}|${it.mtime}`) || capUrl(it), alt: it.name, onerror: (e) => capImgFallback(e.target, it) })
+        : h('video.cap-big', { src: capUrl(it), controls: true, preload: 'metadata', onclick: (e) => e.stopPropagation() }),
+      h('div.cap-acts',
+        it.kind === 'foto' ? h('button.mini', { onclick: (e) => { e.stopPropagation(); capEdit(it); } }, '✏ Editar') : null,
+        h('button.mini', { onclick: (e) => { e.stopPropagation(); window.open(capUrl(it), '_blank'); } }, '↗ Abrir'),
+        h('button.mini', { onclick: (e) => { e.stopPropagation(); capRename(it); } }, '✎ Renombrar'),
+        h('span.grow'),
+        h('button.mini.danger', { onclick: (e) => { e.stopPropagation(); capDelete(it); } }, '🗑 Borrar'))) : null);
+    })));
+    return out;
+  }
+
   function renderRemote() { if (state.ui.rtab === 'remote' && !state.ui.hideRight) renderRight(); }
   function renderRemoteTab() {
     const r = remoteInfo;
@@ -11098,6 +11316,7 @@
       { key: 'right.hooks', rtab: 'hooks', icon: '🪝', name: 'Hooks', desc: 'Hooks de claude' },
       { key: 'right.memory', rtab: 'memory', icon: '🧠', name: 'Memoria', desc: 'CLAUDE.md / AGENTS.md' },
       { key: 'right.remote', rtab: 'remote', icon: '📱', name: 'Remoto', desc: 'Usar FRAP desde el celular escaneando un QR (Wi-Fi local o túnel): chatear con la IA, aprobar permisos y Mensajes. Apagado por defecto' },
+      { key: 'right.capture', rtab: 'capture', icon: '📸', name: 'Captura', desc: 'Fotos de la pantalla (región, recortar, zoom, lápiz) y videos (pausar, continuar, detener) en local/capturas; varias pantallas a la vez' },
       { key: 'right.msgs', rtab: 'msgs', icon: '✉️', name: 'Mensajes', desc: 'Mensajes que la IA redacta para personas y de pull requests: filtrar, editar, copiar (WhatsApp) y marcar enviados (skill frap-mensajes)' },
       { key: 'right.todos', rtab: 'todos', icon: '📌', name: 'Pendientes', desc: 'Cosas por hacer con prioridad, estado y dependencias, vinculadas a su sesión de IA (skill frap-pendientes)' },
       { key: 'right.tunnels', rtab: 'tunnels', icon: '🚇', name: 'Túneles', desc: 'Compartir por URL pública un puerto, una IP o un archivo' },

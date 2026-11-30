@@ -349,7 +349,7 @@ function exportLocal() {
       const abs = path.join(dir, e.name);
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) { if (e.name !== 'node_modules') walk(abs, r); } // dependencias: se reinstalan (bun install)
-      else if (e.isFile()) {
+      else if (e.isFile() && !(rel === 'capturas' && /\.webm$/i.test(e.name))) { // los videos de Captura pesan demasiado para el zip
         const st = fs.statSync(abs);
         total += st.size;
         if (total > ZIP_MAX) throw new Error('La carpeta local pasa de 200 MB: no se puede exportar como zip');

@@ -236,6 +236,8 @@ un producto \`{"regular_price": "19900"}\`.
 ## Reglas
 - Empieza con \`info\` para saber qué permite el token. Si una acción da 403, el token no tiene ese permiso:
   díselo al usuario (se cambia en WordPress → FRAP → Tokens). Si da 401 "vencido", pídele que lo renueve allá.
+- En productos (y sus variaciones), «Editar» puede estar limitado a algunos campos: \`info\` dice cuáles («al editar solo
+  puede cambiar…»). Manda solo esos campos: si incluyes otro, la edición entera da 403 y no cambia nada.
 - **Antes de crear, editar o eliminar**, muestra al usuario qué vas a cambiar (recurso, id y campos) y espera su visto bueno,
   salvo que él mismo haya pedido ese cambio concreto. Lo nuevo, mejor como borrador (\`"status": "draft"\`) salvo que pida publicarlo.
 - Eliminar va a la papelera; \`force=true\` solo si el usuario lo pide explícitamente.

@@ -24,6 +24,16 @@
         }
     });
 
+    // Campos que se pueden editar: solo se eligen con «Editar» marcado.
+    function frapwp_sync_fields(row) {
+        var fields = row.next('.frapwp-fields-row');
+        if (!fields.length) {
+            return;
+        }
+        var on = row.find('.frapwp-perm[data-action="update"]').prop('checked');
+        fields.toggleClass('frapwp-off', !on); // solo se atenúa: lo elegido se guarda igual para cuando se active «Editar»
+    }
+
     // Ver es requisito de crear/editar/eliminar: marcar otra acción marca Ver; desmarcar Ver desmarca el resto.
     $(document).on('change', '.frapwp-perm', function () {
         var box = $(this);
@@ -35,6 +45,14 @@
         } else if (box.prop('checked')) {
             row.find('.frapwp-perm[data-action="read"]').prop('checked', true);
         }
+        frapwp_sync_fields(row);
+    });
+
+    // «Todos» / «Ninguno» en los campos de un recurso.
+    $(document).on('click', '.frapwp-fields-all', function () {
+        var btn = $(this);
+        var fields = btn.closest('.frapwp-fields-row').find('.frapwp-field');
+        fields.prop('checked', String(btn.data('on')) === '1');
     });
 
     // Confirmar antes de eliminar.
