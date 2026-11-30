@@ -137,6 +137,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 .remote-ua code { display: block; margin-top: 4px; font-size: 11px; word-break: break-all; white-space: pre-wrap; }
 /* Mensajes (pestaña del panel derecho): para personas y de PR */
 .msg-filters { display: flex; flex-direction: column; gap: 4px; margin: 2px 2px 6px; }
+.msg-q { width: 100%; box-sizing: border-box; margin-bottom: 0; }
+.msg-current { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); cursor: pointer; min-width: 0; }
+.msg-current .switch { transform: scale(.8); margin: -2px -2px; }
+.msg-current-name { color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .msg-frow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
 .msg-filter { flex: 1; min-width: 0; font-size: 11.5px; padding: 2px 4px; }
 .msg-chip { font-size: 11px; padding: 1px 7px; white-space: nowrap; flex: none; }

@@ -2032,6 +2032,8 @@
     renderProjects();
     renderTodos();
     renderIntegrations();
+    // «Solo la sesión actual» sigue a la terminal activa (solo si cambió: no le quita el foco al buscador)
+    if (state.ui.msgFilter && state.ui.msgFilter.current && msgShownSid !== state.activeSid) renderMessages();
     renderTabs();
     renderPanes();
     updateTitle();
@@ -6062,9 +6064,11 @@
       { label: '🗑 Borrar…', danger: true, action: async () => { if (await confirmBox(`¿Borrar el mensaje #${m.id}?`, m.titulo)) { try { await Bridge.call('msgs.delete', { id: m.id }); await loadMsgs(); } catch (e) { toast(e.message, 'err'); } } } },
     ]);
   }
+  let msgShownSid; // sesión activa con la que se pintó Mensajes la última vez
   function renderMessages() { if (state.ui.rtab === 'msgs' && !state.ui.hideRight) renderRight(); }
   function renderMsgsTab() {
     const f = state.ui.msgFilter || (state.ui.msgFilter = { person: '', session: '', tipo: '', sent: false, section: false });
+    msgShownSid = state.activeSid;
     const all = (msgsInfo && msgsInfo.mensajes) || [];
     const pendingN = all.filter((m) => m.estado !== 'enviado').length;
     // los que copiaste (botón naranja) y siguen pendientes: marcarlos enviados de una vez
@@ -6080,7 +6084,11 @@
     const sec = modOn('left.sections') ? activeSection() : null;
     const secProjects = sec && sec.id !== 'all' ? new Set(sectionProjects(sec).map((p) => p.id)) : null;
     const inSection = (m) => { if (!secProjects) return true; const p = todoProject(m); return !!p && secProjects.has(p.id); };
-    const base = all.filter((m) => (f.sent || m.estado !== 'enviado') && (!f.tipo || m.tipo === f.tipo) && (!f.section || inSection(m)));
+    // «Solo la sesión actual»: la terminal que está en el panel central (por sid o por la misma conversación de claude)
+    const cur = f.current ? activeTerm() : null;
+    const curAgent = cur && cur.info.meta && cur.info.meta.agent ? cur.info.meta.agent.session : '';
+    const inCurrent = (m) => !!cur && !!m.session && (m.session.sid === cur.sid || (!!curAgent && !!m.session.agent && m.session.agent.session === curAgent));
+    const base = all.filter((m) => (f.sent || m.estado !== 'enviado') && (!f.tipo || m.tipo === f.tipo) && (!f.section || inSection(m)) && (!f.current || inCurrent(m)));
     // opciones de persona y sesión: las de los mensajes visibles con los demás filtros
     const people = new Map();
     const sessions = new Map();
@@ -6094,7 +6102,14 @@
     }
     if (f.person && !people.has(f.person)) f.person = '';
     if (f.session && !sessions.has(f.session)) f.session = '';
-    const list = base.filter((m) => (!f.person || personKey(m) === f.person) && (!f.session || sessKey(m) === f.session));
+    // 🔍 buscador: todas las palabras, en título, texto, destinatario, persona, sesión y PR (sin tildes ni mayúsculas)
+    const fold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const words = fold(f.q).split(/\s+/).filter(Boolean);
+    const hay = (m) => {
+      const p = msgPerson(m);
+      return fold([m.titulo, m.texto, m.para, p && p.name, m.session && (todoSessInfo(m).title || m.session.title), m.pr && m.pr.url, m.pr && m.pr.numero && `#${m.pr.numero}`, `#${m.id}`].join(' \n '));
+    };
+    const list = base.filter((m) => (!f.person || personKey(m) === f.person) && (!f.session || sessKey(m) === f.session) && (!words.length || ((txt) => words.every((w) => txt.includes(w)))(hay(m))));
     const setF = (k, v) => { f[k] = v; save(); renderMessages(); };
     const selPerson = h('select.msg-filter', { title: 'Filtrar por persona', onchange: (e) => setF('person', e.target.value) },
       h('option', { value: '' }, `👥 Todas las personas`),
@@ -6112,8 +6127,20 @@
       }));
     selSess.value = f.session;
     const chip = (k, v, label, title) => h(`button.mini.msg-chip${f[k] === v ? '.on' : ''}`, { title, onclick: () => setF(k, f[k] === v ? (typeof v === 'boolean' ? false : '') : v) }, label);
+    const curSw = h('label.msg-current', { title: 'Mostrar solo los mensajes de la sesión que está abierta en el panel central' },
+      h(`button.switch.${f.current ? 'on' : 'off'}`, { role: 'switch', 'aria-checked': String(!!f.current), onclick: () => setF('current', !f.current) }),
+      h('span', 'Solo la sesión actual'),
+      f.current ? h('span.msg-current-name', cur ? `${termIcon(cur) ? `${iconText(termIcon(cur))} ` : ''}${termTitle(cur)}` : 'ninguna abierta') : null);
+    const search = h('input.filter.msg-q', { type: 'search', placeholder: '🔍 Buscar en los mensajes…', value: f.q || '', spellcheck: 'false' });
+    search.addEventListener('input', debounce(() => {
+      f.q = search.value; save(); renderMessages();
+      requestAnimationFrame(() => { const s = $('#rbody .msg-q'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } });
+    }, 200));
+    search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; search.dispatchEvent(new Event('input')); } });
     const filters = h('div.msg-filters',
-      h('div.msg-frow', selPerson, selSess),
+      search,
+      curSw,
+      h('div.msg-frow', selPerson, f.current ? null : selSess),
       h('div.msg-frow',
         chip('tipo', 'persona', '✉ Personas', 'Solo mensajes para personas'),
         chip('tipo', 'pr', '🔀 PR', 'Solo mensajes de pull requests'),
@@ -6152,7 +6179,7 @@
     });
     return [head, all.length ? filters : null,
       rows.length ? h('div.msg-list', rows)
-        : h('div.empty-list', all.length ? (f.sent ? 'Nada con estos filtros.' : 'Nada pendiente de enviar con estos filtros (✓ Enviados muestra los ya enviados).') : 'Sin mensajes. Pídele a la IA «dame el mensaje para …» y aparece aquí (skill frap-mensajes), o crea uno con ＋ Nuevo.')];
+        : h('div.empty-list', all.length ? (words.length ? `Ningún mensaje coincide con «${f.q.trim()}»${f.sent ? '' : ' (✓ Enviados busca también en los enviados)'}.` : f.current && !cur ? 'No hay ninguna sesión abierta en el panel central.' : f.current ? `La sesión actual no tiene mensajes${f.sent ? '' : ' pendientes'}.` : f.sent ? 'Nada con estos filtros.' : 'Nada pendiente de enviar con estos filtros (✓ Enviados muestra los ya enviados).') : 'Sin mensajes. Pídele a la IA «dame el mensaje para …» y aparece aquí (skill frap-mensajes), o crea uno con ＋ Nuevo.')];
   }
 
   // ---------- Equipo: personas y a quién está asignada cada sesión de IA ----------
