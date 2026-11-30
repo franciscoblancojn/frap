@@ -327,6 +327,9 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
   assert.match(r.body, /<html/i);
   assert.equal(r.headers['x-frame-options'], 'DENY');
   assert.equal((await get('/vendor/xterm.js')).status, 200);
+  const mf = await get('/manifest.webmanifest');
+  assert.deepEqual([mf.status, JSON.parse(mf.body).display, JSON.parse(mf.body).start_url], [200, 'fullscreen', '/m']);
+  assert.equal((await get('/icon.svg')).status, 200);
   assert.equal((await get('/../bridge/frap-bridge.js')).status, 404);
   // WebSocket: solo desde la propia página (mismo Origin) y con la clave
   await assert.rejects(ws.connect(Number(rport), '/ws', {}), /403/);
@@ -396,13 +399,13 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
     await assert.rejects(p1b.call('upload', { name: 'x', data: '' }), /vacía/);
     await assert.rejects(p1b.call('upload', { name: 'x', data: 'A'.repeat(Math.floor(11.5 * 1024 * 1024)) }), /8 MB/);
     // ajustes del móvil: por defecto mantener la pantalla encendida; la laptop y el celular los cambian (solo esos)
-    assert.deepEqual((await client.call('remote.status')).mobile, { keepAwake: true, sound: true, alerts: true });
-    assert.deepEqual(await p1b.call('mobileGet', {}), { keepAwake: true, sound: true, alerts: true });
+    assert.deepEqual((await client.call('remote.status')).mobile, { keepAwake: true, sound: true, alerts: true, fullscreen: false });
+    assert.deepEqual(await p1b.call('mobileGet', {}), { keepAwake: true, sound: true, alerts: true, fullscreen: false });
     await client.call('remote.mobile', { keepAwake: false });
-    assert.deepEqual((await p1b.wait((e) => e.ev === 'mobile' && e.mobile.keepAwake === false)).mobile, { keepAwake: false, sound: true, alerts: true });
-    assert.deepEqual(await p1b.call('mobileSet', { keepAwake: true, sound: false, autoOff: { on: false }, mode: 'remote' }), { keepAwake: true, sound: false, alerts: true });
+    assert.deepEqual((await p1b.wait((e) => e.ev === 'mobile' && e.mobile.keepAwake === false)).mobile, { keepAwake: false, sound: true, alerts: true, fullscreen: false });
+    assert.deepEqual(await p1b.call('mobileSet', { keepAwake: true, sound: false, autoOff: { on: false }, mode: 'remote' }), { keepAwake: true, sound: false, alerts: true, fullscreen: false });
     st = await client.call('remote.status');
-    assert.deepEqual([st.mobile, st.autoOff.on, st.mode], [{ keepAwake: true, sound: false, alerts: true }, false, 'local'], 'el celular solo cambia los ajustes de Móvil');
+    assert.deepEqual([st.mobile, st.autoOff.on, st.mode], [{ keepAwake: true, sound: false, alerts: true, fullscreen: false }, false, 'local'], 'el celular solo cambia los ajustes de Móvil');
     // crear sesiones de IA desde el celular: solo agentes encendidos, en una carpeta que exista, con el lanzador de la laptop
     const stFile = path.join(root, 'cfg', 'state.json');
     const stPrev = fs.existsSync(stFile) ? fs.readFileSync(stFile) : null;
@@ -440,7 +443,7 @@ test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispos
     await p1b.wait((e) => e.ev === 'alertDone' && e.id === 'agua');
     await client.call('remote.mobile', { alerts: false });
     assert.deepEqual(await client.call('remote.alert', { alert: { id: 'x', title: 'No llega' } }), { sent: 0 }, 'con «Mostrar las alertas» apagado no se envían');
-    await client.call('remote.mobile', { alerts: true });
+    await client.call('remote.mobile', { alerts: true, fullscreen: false });
     // sacar: sale ahora, pero puede volver con el mismo QR
     await client.call('remote.kick', { id: 'dispositivo-0001' });
     assert.match((await p1b.wait((e) => e.ev === 'bye')).reason, /te desconectó/);

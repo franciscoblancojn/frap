@@ -141,6 +141,7 @@
       editor: 'frap', // rutas clicadas en la terminal: 'frap' = editor de código de FRAP; si no, un comando (code, cursor…)
       extEditor: 'code', // "Abrir en editor externo" desde el editor de FRAP (VS Code)
       pageMode: 'tab', // cómo se abren las páginas por defecto: 'tab' (navegador) | 'iframe' (pestaña interna)
+      confirmCtrlC: true, // Ctrl+C en una sesión de IA pide confirmación (en claude, dos veces la cierra)
       launchers: {
         claude: { cmd: 'claude', addDir: '--add-dir' },
         codex: { cmd: 'codex', addDir: '--add-dir' },
@@ -515,12 +516,21 @@
     term.onData((data) => Bridge.send('session.input', { sid: t.sid, data }));
     term.onTitleChange((title) => { t.liveTitle = title; renderTabs(); renderProjects(); });
     term.attachCustomKeyEventHandler((e) => {
+      // Ctrl+C en una sesión de IA: se bloquean todos sus eventos (keydown y keypress, que xterm también convierte en ^C)
+      const isCtrlC = e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'c' || e.key === 'C' || e.keyCode === 67 || e.charCode === 3) && isAgentTerm(t) && t.info.alive !== false;
+      if (isCtrlC && e.type !== 'keydown') return state.settings.confirmCtrlC === false && !term.hasSelection();
       if (e.type !== 'keydown') return true;
       if (e.ctrlKey && e.shiftKey && (e.key === 'C' || e.key === 'c')) {
         const sel = term.getSelection();
         if (sel) copyText(sel);
         e.preventDefault();
         return false;
+      }
+      // Ctrl+C en una sesión de IA: con texto seleccionado lo copia; si no, pide confirmación (en claude, dos veces cierra la sesión)
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'c' || e.key === 'C') && isAgentTerm(t) && t.info.alive !== false) {
+        const sel = term.getSelection();
+        if (sel) { copyText(sel); term.clearSelection(); toast('Copiado', 'ok'); e.preventDefault(); return false; }
+        if (state.settings.confirmCtrlC !== false) { e.preventDefault(); confirmCtrlC(t); return false; }
       }
       if (isAppShortcut(e)) return false; // lo maneja el listener global
       return true;
@@ -530,6 +540,31 @@
     renderTeamChip(t);
     if ((state.ui.readers || []).includes(t.sid) && isClaudeTerm(t)) readerToggle(t, true); // la vista de lectura sigue abierta tras recargar
     return t;
+  }
+
+  /** Confirmación de Ctrl+C en una sesión de IA: cancelar, interrumpir con Esc (no cierra) o mandar Ctrl+C. */
+  function confirmCtrlC(t) {
+    if (modalClose && document.querySelector('#modal .ctrlc-q')) return; // ya está abierto
+    const name = termKind(t) === 'claude' || ((t.info.meta || {}).agent || {}).tool === 'claude' ? 'claude' : termKind(t);
+    const never = h('input', { type: 'checkbox' });
+    const send = (data) => {
+      if (never.checked) { state.settings.confirmCtrlC = false; save(); toast('Ctrl+C ya no pedirá confirmación (se vuelve a activar en ⚙ Ajustes)', 'ok'); }
+      Bridge.send('session.input', { sid: t.sid, data });
+      modalClose(true);
+      setTimeout(() => t.term.focus(), 0);
+    };
+    const cancel = h('button', { onclick: () => { modalClose(true); setTimeout(() => t.term.focus(), 0); } }, 'Cancelar');
+    openModal({
+      title: `¿Enviar Ctrl+C a ${name}?`,
+      body: [
+        h('p.ctrlc-q', { style: 'margin:0 0 8px' }, `En ${name}, Ctrl+C interrumpe lo que está haciendo y, pulsado dos veces, `, h('b', 'cierra la sesión'), '.'),
+        h('p.muted', { style: 'margin:0 0 10px' }, 'Para solo detenerlo sin riesgo de cerrar, usa «Interrumpir con Esc». Para copiar, selecciona el texto antes (Ctrl+C lo copia).'),
+        h('label.settings-opt', never, h('span', 'No volver a preguntar')),
+      ],
+      foot: [cancel, h('span.grow'), h('button', { onclick: () => send('\x1b') }, 'Interrumpir con Esc'), h('button.danger', { onclick: () => send('\x03') }, 'Enviar Ctrl+C')],
+    });
+    setTimeout(() => cancel.focus(), 0);
+    setTimeout(() => { if (document.activeElement !== cancel && document.body.contains(cancel)) cancel.focus(); }, 80); // xterm puede retomar el foco
   }
 
   /** Íconos SVG de los botones de la terminal (sin innerHTML: nodos creados uno a uno). */
@@ -9733,6 +9768,8 @@
     pmode.value = s.pageMode || 'tab';
     const port = h('input', { type: 'number', min: 1, max: 65535, value: conn.port });
     const token = h('input', { type: 'password', value: conn.token, autocomplete: 'off' });
+    const confirmC = h('input', { type: 'checkbox' });
+    confirmC.checked = s.confirmCtrlC !== false;
     // Móvil (módulo Remoto): se guarda en el bridge, así el celular también lo cambia
     const mob = (remoteInfo && remoteInfo.mobile) || { keepAwake: true };
     const keepAwake = h('input', { type: 'checkbox' });
@@ -9741,6 +9778,8 @@
     mobSound.checked = mob.sound !== false;
     const mobAlerts = h('input', { type: 'checkbox' });
     mobAlerts.checked = mob.alerts !== false;
+    const mobFull = h('input', { type: 'checkbox' });
+    mobFull.checked = !!mob.fullscreen;
     const launchers = AGENT_TOOLS.map((k) => {
       const l = s.launchers[k];
       return { k, cmd: h('input.mono', { value: l.cmd }), add: h('input.mono', { value: l.addDir, placeholder: '(sin soporte)' }) };
@@ -9748,6 +9787,7 @@
     const doSave = () => {
       s.fontSize = Math.max(9, Math.min(24, Number(font.value) || 13));
       s.pageMode = pmode.value;
+      s.confirmCtrlC = confirmC.checked;
       s.editor = editor.value.trim() || 'frap';
       s.extEditor = extEditor.value.trim() || 'code';
       for (const l of launchers) s.launchers[l.k] = { cmd: l.cmd.value.trim() || l.k, addDir: l.add.value.trim() };
@@ -9758,7 +9798,7 @@
       conn.token = token.value.trim();
       storeSet('frap.conn', conn);
       save();
-      if (Bridge.ready && (keepAwake.checked !== (mob.keepAwake !== false) || mobSound.checked !== (mob.sound !== false) || mobAlerts.checked !== (mob.alerts !== false))) Bridge.call('remote.mobile', { keepAwake: keepAwake.checked, sound: mobSound.checked, alerts: mobAlerts.checked }).then((m) => { if (remoteInfo) remoteInfo.mobile = m; }).catch((e) => toast(`Móvil: ${e.message}`, 'err'));
+      if (Bridge.ready && (keepAwake.checked !== (mob.keepAwake !== false) || mobSound.checked !== (mob.sound !== false) || mobAlerts.checked !== (mob.alerts !== false) || mobFull.checked !== !!mob.fullscreen)) Bridge.call('remote.mobile', { keepAwake: keepAwake.checked, sound: mobSound.checked, alerts: mobAlerts.checked, fullscreen: mobFull.checked }).then((m) => { if (remoteInfo) remoteInfo.mobile = m; }).catch((e) => toast(`Móvil: ${e.message}`, 'err'));
       modalClose(true);
       if (reconnect) Bridge.connect();
       toast('Ajustes guardados', 'ok');
@@ -9776,9 +9816,11 @@
         h('div.field-row', { style: 'align-items:center' },
           h('span.muted.grow', `Elige qué botones y pestañas se ven en cada panel: ${MODULE_LIST.filter((m) => modOn(m.key)).length} de ${MODULE_LIST.length} activados.`),
           h('button', { onclick: () => { modalClose(true); openModules(); } }, '🧩 Personalizar módulos…')),
+        h('label.settings-opt', confirmC, h('span', h('b', 'Confirmar Ctrl+C en las sesiones de IA'), h('span.muted', ' — en claude, Ctrl+C dos veces cierra la sesión: antes de mandarlo, FRAP pregunta (o puedes interrumpir con Esc). Con texto seleccionado, Ctrl+C copia.'))),
         h('h4', { style: 'margin:8px 0 0' }, '📱 Móvil'),
         h('label.settings-opt', keepAwake, h('span', h('b', 'Mantener la pantalla encendida'), h('span.muted', ' — con FRAP abierto desde el QR (pestaña Remoto), el teléfono no se suspende, para no cortar un mensaje o un dictado a mitad. También se cambia desde el ⚙ del teléfono. Seguro en modo túnel; en modo Wi-Fi depende del teléfono.'))),
         h('label.settings-opt', mobSound, h('span', h('b', 'Sonido de notificaciones'), h('span.muted', ' — el teléfono suena (y vibra) cuando una sesión termina o necesita tu permiso; si estás en otra sesión, además avisa arriba. Con FRAP al frente; en segundo plano el navegador del teléfono lo congela.'))),
+        h('label.settings-opt', mobFull, h('span', h('b', 'Pantalla completa'), h('span.muted', ' — la página del teléfono se pone a pantalla completa (Android, tras el primer toque). En iPhone o como app: «Agregar a pantalla de inicio» desde el navegador del teléfono.'))),
         h('label.settings-opt', mobAlerts, h('span', h('b', 'Mostrar las alertas en el teléfono'), h('span.muted', ' — las del módulo Alertas (p. ej. «Toma agua»): suenan y se ven en el teléfono; las bloqueantes lo cubren con Listo / Posponer, y lo que hagas allá se aplica aquí.'))),
         h('h4', { style: 'margin:8px 0 0' }, 'Lanzadores'),
         h('p.muted', { style: 'margin:0' }, 'Comando que se escribe en una shell nueva. La primera carpeta del proyecto es el cwd; las demás se pasan con el flag de "carpeta extra".'),

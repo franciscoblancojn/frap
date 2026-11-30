@@ -50,7 +50,7 @@ function loadCfg() {
     mobile: normMobile(d.mobile),
   };
 }
-const MOBILE_DEFAULTS = { keepAwake: true, sound: true, alerts: true }; // pantalla encendida; sonido de avisos; mostrar las alertas del módulo Alertas
+const MOBILE_DEFAULTS = { keepAwake: true, sound: true, alerts: true, fullscreen: false }; // pantalla encendida; sonido de avisos; alertas; pantalla completa (opcional, apagada)
 function normMobile(m) {
   const src = m && typeof m === 'object' ? m : {};
   return Object.fromEntries(Object.keys(MOBILE_DEFAULTS).map((k) => [k, src[k] !== undefined ? !!src[k] : MOBILE_DEFAULTS[k]]));
@@ -276,6 +276,16 @@ function serveHttp(req, res) {
   if (u.pathname === '/' || u.pathname === '/m') {
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'text/html; charset=utf-8' });
     res.end(fs.readFileSync(PAGE));
+    return;
+  }
+  if (u.pathname === '/manifest.webmanifest') { // «Agregar a pantalla de inicio»: se abre como app, a pantalla completa
+    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/manifest+json; charset=utf-8' });
+    res.end(JSON.stringify({ name: 'FRAP', short_name: 'FRAP', start_url: '/m', scope: '/', display: 'fullscreen', display_override: ['fullscreen', 'standalone'], orientation: 'portrait', background_color: '#0e1014', theme_color: '#14171d', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] }));
+    return;
+  }
+  if (u.pathname === '/icon.svg') {
+    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' });
+    res.end(fs.readFileSync(path.join(deps.srcDir, 'favicon.svg')));
     return;
   }
   if (u.pathname === '/vendor/xterm.js') {

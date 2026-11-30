@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#14171d">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FRAP">
 <title>FRAP · Remoto</title>
 <style>
 :root { --bg: #0e1014; --bg-2: #14171d; --bg-3: #1b1f27; --line: #262b36; --fg: #d7dae0; --fg-2: #9aa3b2; --fg-3: #6b7385; --accent: #7aa2f7; --ok: #9ece6a; --warn: #e0af68; --err: #f7768e; --mono: ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace; --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
@@ -181,6 +188,7 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   <div class="sh-head"><b>Ajustes del móvil</b><span class="grow"></span><button id="cfgclose">✕</button></div>
   <label class="opt"><span class="ot"><b>Mantener la pantalla encendida</b><span class="od">Evita que el teléfono se suspenda mientras FRAP está abierto (para no cortar un mensaje o un dictado a mitad).</span></span><input type="checkbox" id="optawake"></label>
   <div id="awakest" class="ost"></div>
+  <label class="opt"><span class="ot"><b>Pantalla completa</b><span class="od">Sin la barra del navegador (en Android, tras el primer toque). Para usarlo como app: menú del navegador → «Agregar a pantalla de inicio».</span></span><input type="checkbox" id="optfull"></label>
   <label class="opt"><span class="ot"><b>Mostrar las alertas</b><span class="od">Las del módulo Alertas de la laptop (p. ej. «Toma agua»): suenan y se ven aquí.</span></span><input type="checkbox" id="optalerts"></label>
   <label class="opt"><span class="ot"><b>Sonido de notificaciones</b><span class="od">Suena (y vibra) cuando una sesión termina o necesita tu permiso.</span></span><input type="checkbox" id="optsound"></label>
   <p class="od">Estos ajustes también se cambian en la laptop: ⚙ Ajustes → Móvil.</p>
@@ -378,12 +386,22 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
     awake.how = '';
     awakeStatus();
   }
-  function applyMobile() { if (MOBILE.keepAwake && ready) awakeOn(); else awakeOff(); }
+  function applyMobile() { if (MOBILE.keepAwake && ready) awakeOn(); else awakeOff(); if (!MOBILE.fullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+  // pantalla completa: el navegador solo la permite tras un toque (y si se sale, vuelve con el siguiente)
+  const standalone = () => (window.matchMedia && (matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches)) || navigator.standalone;
+  function goFullscreen() {
+    if (!MOBILE.fullscreen || standalone() || document.fullscreenElement) return;
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) { try { const p = req.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (_) { /* no soportado (iPhone) */ } }
+  }
+  document.addEventListener('click', goFullscreen, true);
   function awakeStatus() {
     const el = $('#awakest'); if (!el) return;
     $('#optawake').checked = !!MOBILE.keepAwake;
     $('#optsound').checked = MOBILE.sound !== false;
     $('#optalerts').checked = MOBILE.alerts !== false;
+    $('#optfull').checked = !!MOBILE.fullscreen;
     const t = !MOBILE.keepAwake ? ['', 'Apagado: el teléfono se suspende como siempre.'] : awake.how === 'lock' ? ['ok', '✓ Activo: la pantalla no se apagará mientras FRAP esté abierto.'] : awake.how === 'video' ? ['ok', '✓ Activo (respaldo): debería mantener la pantalla encendida. En modo Wi-Fi no todos los teléfonos lo respetan; en modo túnel es seguro.'] : ['warn', '⚠ Este navegador no lo permite en modo Wi-Fi (página http). Funciona en modo túnel (https).'];
     el.className = 'ost ' + t[0]; el.textContent = t[1];
   }
@@ -394,6 +412,10 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
   $('#cfgbtn').addEventListener('click', () => { awakeStatus(); $('#cfg').classList.remove('hidden'); navPush(); });
   $('#cfgclose').addEventListener('click', () => navBack(() => $('#cfg').classList.add('hidden')));
   $('#cfg').addEventListener('click', (e) => { if (e.target.id === 'cfg') navBack(() => $('#cfg').classList.add('hidden')); });
+  $('#optfull').addEventListener('change', async (e) => {
+    try { MOBILE = await call('mobileSet', { fullscreen: e.target.checked }); } catch (err) { toast(err.message); }
+    applyMobile();
+  });
   $('#optalerts').addEventListener('change', async (e) => {
     try { MOBILE = await call('mobileSet', { alerts: e.target.checked }); } catch (err) { toast(err.message); }
   });
@@ -493,8 +515,9 @@ details.tool pre { margin: 4px 0 6px 18px; max-height: 260px; overflow: auto; ba
 
   // ---------- conexión ----------
   const hk = (location.hash.match(/k=([\w-]+)/) || [])[1];
-  if (hk) { try { sessionStorage.setItem('frap.remote.key', hk); } catch (_) { /* sin storage */ } history.replaceState(null, '', location.pathname); }
-  let KEY = hk; try { KEY = KEY || sessionStorage.getItem('frap.remote.key'); } catch (_) { /* sin storage */ }
+  // la clave se guarda en el teléfono: así el ícono de la pantalla de inicio (y recargar) entra sin escanear otra vez
+  if (hk) { try { sessionStorage.setItem('frap.remote.key', hk); localStorage.setItem('frap.remote.key', hk); } catch (_) { /* sin storage */ } history.replaceState(null, '', location.pathname); }
+  let KEY = hk; try { KEY = KEY || sessionStorage.getItem('frap.remote.key') || localStorage.getItem('frap.remote.key'); } catch (_) { /* sin storage */ }
   let DEV = '';
   try { DEV = localStorage.getItem('frap.remote.device') || ''; } catch (_) { /* sin storage */ }
   if (!/^[\w-]{8,64}$/.test(DEV)) { DEV = 'dev-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('frap.remote.device', DEV); } catch (_) { /* sin storage */ } }
