@@ -1824,10 +1824,11 @@ const ops = {
    */
   /**
    * Respaldo: la IA mostró un enlace de PR (para crearlo o uno existente). Crea su mensaje de PR una vez por enlace.
-   * `desc`: ruta de la descripción del PR que escribió la IA (…/pr-*.md), que va como texto. → {msg, created}
+   * `desc`: ruta de la descripción del PR que escribió la IA (…/pr-*.md), que va como texto; si no hay, `text`: la que
+   * sugirió en pantalla. → {msg, created}
    */
-  'msgs.importPr': ({ url, session, desc }) => {
-    let text = '';
+  'msgs.importPr': ({ url, session, desc, text: shown }) => {
+    let text = typeof shown === 'string' ? shown.slice(0, 20000) : '';
     if (desc) {
       const f = safePath(desc);
       if (!/\.(md|txt)$/i.test(f)) throw new Error('La descripción debe ser .md o .txt');

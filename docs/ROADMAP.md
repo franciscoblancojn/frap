@@ -21,6 +21,7 @@
 - [x] Notas: cada sección guardada por la IA lleva el ícono y el nombre de su sesión (`frap-team sesion`); la skill frap-notes se actualiza sola al arrancar el bridge
 - [x] 📱 El celular ve todas las carpetas, crea sesiones de IA (＋, elige el agente) y cierra solo las que creó él
 - [x] 📱 Pantalla completa opcional (ajuste en Móvil, desactivado por defecto) e instalable como app («Agregar a pantalla de inicio»)
+- [x] ✉ Mensajes: el «Crear PR» importado de un enlace `pull/new/…` toma el «Texto sugerido para el PR» que la IA escribió en pantalla (antes solo «Crear el pull request de…»)
 - [x] ✉ Mensajes: buscador (título, texto, destinatario, persona, sesión y PR; varias palabras, sin tildes; Esc limpia)
 - [x] ✉ Mensajes: interruptor «Solo la sesión actual» (los mensajes de la terminal que está en el panel central; sigue a la sesión activa)
 - [x] ⌨ Ctrl+C en una sesión de IA (claude, codex, opencode) pide confirmación: Cancelar (por defecto), «Interrumpir con Esc» o «Enviar Ctrl+C»; con texto seleccionado copia; se puede apagar en Ajustes («No volver a preguntar»)

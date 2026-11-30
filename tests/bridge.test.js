@@ -693,6 +693,9 @@ test('msgs.*: mensajes para personas y de PR en local/mensajes, estados, vincula
   assert.equal(imp.created, false, 'el PR #2297 ya estaba (importado del archivo): no se duplica');
   imp = await client.call('msgs.importPr', { url: 'https://github.com/org/app/pull/31' });
   assert.deepEqual([imp.created, imp.msg.pr.accion, imp.msg.pr.numero, imp.msg.titulo], [true, 'review', 31, 'PR #31 (app)']);
+  // sin archivo: el texto que la IA sugirió en pantalla
+  imp = await client.call('msgs.importPr', { url: 'https://github.com/org/app/pull/new/fix/oferta', text: 'Fix: la oferta\n\n- guarda la oferta' });
+  assert.deepEqual([imp.created, imp.msg.pr.accion, imp.msg.texto], [true, 'nuevo', 'Fix: la oferta\n\n- guarda la oferta']);
   await assert.rejects(client.call('msgs.importPr', { url: 'https://github.com/org/app/issues/3' }), /pull request/);
   await assert.rejects(client.call('msgs.importPr', { url: cmp + '&x', desc: '/etc/passwd' }), /fuera de|\.md/);
 

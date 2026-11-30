@@ -5901,6 +5901,34 @@
   // en vez de usar frap-msg, al ver su ruta en la terminal se importa a Mensajes vinculado a esa sesión.
   const MSG_FILE_PATH_RE = /(?:^|[\s'"`(<\[])((?:~|\/)[^\s'"`)<>\]]*\/mensajes?\/[^\s'"`)<>\]/]+\.(?:md|txt))(?=$|[\s'"`)>\].,;:])/g;
   const MSG_PR_URL_RE = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/(?:compare\/.+|pull\/(?:new\/.+|\d+)|pull-requests\/(?:new|\d+)|-\/merge_requests\/(?:new|\d+))/;
+  /**
+   * Texto del PR que la IA escribió en pantalla bajo un encabezado como «Texto sugerido para el PR:», «Descripción del PR:»
+   * o «Cuerpo del PR:» (lo más reciente). Quita la barra de cita de claude (│ ▎ ┃ >) y termina en el siguiente bloque de la IA
+   * (● ⎿ ╭ ✻) o en una línea normal tras la cita. '' si no hay.
+   */
+  function prSuggestedText(lines) {
+    const HEAD = /^\s*(?:[●*#>-]\s*)*\**\s*(?:texto|descripci[oó]n|cuerpo|body)\s+(?:sugerid[oa]\s+)?(?:(?:para|del|de)\s+(?:el\s+|la\s+)?)?(?:pr|pull request|merge request|mr)\b[^:]*:\**\s*$/i;
+    let at = -1;
+    for (let i = lines.length - 1; i >= 0; i--) if (HEAD.test(lines[i])) { at = i; break; }
+    if (at < 0) return '';
+    const BAR = /^\s*[│▎┃▌|>]\s?/;
+    const out = [];
+    let quoted = null;
+    for (let i = at + 1; i < lines.length; i++) {
+      const l = lines[i].replace(/\s+$/, '');
+      if (/^\s*[●⎿╭╰✻✳✶✽❯]/.test(l)) break;
+      if (quoted === null) { if (!l.trim()) continue; quoted = BAR.test(l); }
+      if (quoted) {
+        if (!l.trim()) { out.push(''); continue; }
+        if (!BAR.test(l)) break; // fin de la cita
+        out.push(l.replace(BAR, ''));
+      } else {
+        if (!l.trim() && out.length && !out[out.length - 1].trim()) break; // dos líneas vacías: fin
+        out.push(l.replace(/^ {2}/, ''));
+      }
+    }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
   const MSG_PR_DESC_RE = /(?:^|[\s'"`(<\[])((?:~|\/)[^\s'"`)<>\]]*\/(?:pr|mr)[-_][^\s'"`)<>\]/]*\.md)(?=$|[\s'"`)>\].,;:])/gi;
   const msgFileScanSoon = (t) => { if (!isAgentTerm(t) || !msgsOn()) return; clearTimeout(t.msgTimer); t.msgTimer = setTimeout(() => msgFileScan(t), 600); };
   /**
@@ -5914,7 +5942,7 @@
     const b = t.term.buffer.active;
     const end = Math.min(b.length, b.baseY + b.cursorY + 1);
     const lines = [];
-    for (let i = Math.max(0, end - 60); i < end; i++) {
+    for (let i = Math.max(0, end - 120); i < end; i++) {
       const l = b.getLine(i);
       if (!l) continue;
       const txt = l.translateToString(true);
@@ -5948,13 +5976,26 @@
     const descs = [];
     MSG_PR_DESC_RE.lastIndex = 0;
     while ((m = MSG_PR_DESC_RE.exec(text))) descs.push(m[1]);
+    // sin archivo pr-*.md: el texto que la IA sugirió en pantalla («Texto sugerido para el PR:» …)
+    const suggested = descs.length ? '' : prSuggestedText(lines);
+    t.prAuto = t.prAuto || new Map(); // url → {id, texto}: los creados aquí, para completar el texto mientras la IA lo escribe
     for (const url of prUrls) {
-      if (t.prSeen.has(url)) continue;
-      t.prSeen.add(url);
       const isNew = /\/compare\/|\/pull\/new\/|\/merge_requests\/new|\/pull-requests\/new/.test(url);
+      if (t.prSeen.has(url)) {
+        const a = t.prAuto.get(url);
+        if (a && isNew && suggested && suggested !== a.texto && suggested.length >= a.texto.length) {
+          const cur = ((msgsInfo && msgsInfo.mensajes) || []).find((x) => x.id === a.id);
+          if (cur && cur.texto === a.texto) { // si lo editaste, no se toca
+            a.texto = suggested;
+            Bridge.call('msgs.save', { msg: { id: a.id, texto: suggested } }).then(() => loadMsgs()).catch(() => {});
+          }
+        }
+        continue;
+      }
+      t.prSeen.add(url);
       try {
-        const r = await Bridge.call('msgs.importPr', { url, session, ...(isNew && descs.length ? { desc: descs[descs.length - 1] } : {}) });
-        if (r.created) toast(`🔀 ${r.msg.titulo} · en Mensajes`, 'ok');
+        const r = await Bridge.call('msgs.importPr', { url, session, ...(isNew && descs.length ? { desc: descs[descs.length - 1] } : isNew && suggested ? { text: suggested } : {}) });
+        if (r.created) { toast(`🔀 ${r.msg.titulo} · en Mensajes`, 'ok'); if (isNew && !descs.length) t.prAuto.set(url, { id: r.msg.id, texto: r.msg.texto }); }
       } catch (_) { /* no es un PR */ }
     }
   }
