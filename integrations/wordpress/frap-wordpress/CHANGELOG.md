@@ -1,6 +1,6 @@
 # Changelog
 
-## [Sin publicar]
+## [1.1.0] - 2026-11-30
 
 ### Añadido
 - Productos (y sus variaciones): al editar, permisos por **grupos de campos** (nombre, descripciones, estado, precios, inventario, SKU, envío, impuestos, categorías, imágenes, atributos, relacionados, tipo/descargas y metadatos). Un campo fuera de los grupos permitidos (o de ninguno) responde 403 sin cambiar nada; se revisan el cuerpo y la query. Los tokens nuevos traen todos menos «Tipo, virtual, descargas» y «Metadatos»; los tokens anteriores siguen pudiendo editar todo hasta que se guarden sus permisos. Filtro `frapwp_field_groups` para agregar o cambiar grupos.
