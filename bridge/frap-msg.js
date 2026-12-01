@@ -65,7 +65,7 @@ function main(argv) {
     if (opt.texto === undefined) throw new Error(`Falta --texto\n${USAGE}`);
     if (cmd === 'pr' && !opt.url) throw new Error(`Falta --url del PR\n${USAGE}`);
     const session = sessionLink();
-    const m = messages.upsert({ ...fields(opt), tipo: cmd === 'pr' ? 'pr' : 'persona', session });
+    const m = messages.add({ ...fields(opt), tipo: cmd === 'pr' ? 'pr' : 'persona', session });
     console.log(`Guardado el mensaje #${m.id}${m.para ? ` para ${m.para}` : ''}: ${m.titulo}${session ? ` (sesión «${session.title || session.sid}»)` : ''}. El usuario lo ve en FRAP → Mensajes.`);
     return;
   }

@@ -149,6 +149,27 @@ function upsert(input) {
   saveRaw(all);
   return m;
 }
+/** Mismo texto (sin comentarios HTML ni diferencias de espacios): la IA a veces guarda el mensaje dos veces. */
+const textKey = (t) => String(t || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim();
+/** Mensaje sin enviar con el mismo texto (y el mismo tipo), o null. */
+function findSame(all, texto, tipo) {
+  const k = textKey(texto);
+  if (!k) return null;
+  return all.find((m) => m.estado !== 'enviado' && (m.tipo || 'persona') === (tipo || 'persona') && textKey(m.texto) === k) || null;
+}
+/**
+ * Crea un mensaje (CLI frap-msg add/pr). Si ya hay uno sin enviar con el mismo texto (p. ej. importado del archivo
+ * que la IA escribió en mensajes/), lo completa en vez de duplicarlo. → el mensaje
+ */
+function add(input) {
+  const tipo = input && input.tipo === 'pr' ? 'pr' : 'persona';
+  const prev = findSame(loadRaw(), input && input.texto, tipo);
+  if (!prev) return upsert(input);
+  const patch = { id: prev.id };
+  for (const k of ['titulo', 'para', 'person', 'pr']) if (input[k] !== undefined && input[k] !== '') patch[k] = input[k];
+  if (input.session && !prev.session) patch.session = input.session;
+  return upsert(patch);
+}
 function remove(id) {
   const all = loadRaw();
   const n = Number(id);
@@ -175,6 +196,13 @@ function importFile(file, content, session) {
   if (prev) {
     if (prev.texto === texto || prev.estado === 'enviado') return { msg: prev, created: false };
     return { msg: upsert({ id: prev.id, texto }), created: false };
+  }
+  // la IA ya lo guardó con frap-msg (mismo texto): se le anota el archivo en vez de crear otro
+  const same = all.find((m) => !m.file && m.estado !== 'enviado' && textKey(m.texto) === textKey(texto));
+  if (same) {
+    same.file = file;
+    saveRaw(all);
+    return { msg: same, created: false };
   }
   const base = path.basename(file).replace(/\.(md|txt)$/i, '');
   const parts = base.replace(/^\d{4}-\d{2}-\d{2}[-_]?/, '').split(/[-_]+/).filter(Boolean);
@@ -284,6 +312,6 @@ Acciones de PR: review (pedir revisión), aprobado, cambios (pedir cambios), com
 const skill = require('./wordpress').skillManager('frap-mensajes', SKILL_MARK, skillText);
 
 module.exports = {
-  MSG_FILE, CLI, TIPOS, ESTADOS, PR_ACCIONES, list, upsert, remove, normAccion, prNumber, isMsgFile, importFile, prLink, importPrLink,
+  MSG_FILE, CLI, TIPOS, ESTADOS, PR_ACCIONES, list, upsert, add, remove, normAccion, prNumber, isMsgFile, importFile, prLink, importPrLink,
   skillText, skillStatus: () => skill.status(), setSkill: (on) => skill.set(on),
 };

@@ -781,6 +781,22 @@ test('msgs.*: mensajes para personas y de PR en local/mensajes, estados, vincula
   fs.writeFileSync(pFile, 'Hola Marta, QA listo (corregido).\n');
   imp = await client.call('msgs.importFile', { path: pFile });
   assert.equal(imp.msg.texto, 'Hola Marta, QA listo (corregido).', 'si cambió, actualiza el texto');
+  // la IA guarda el mismo mensaje con frap-msg Y en un archivo: queda uno solo (en cualquier orden)
+  r = await run(['add', '--para', 'Marta', '--titulo', 'Estado 1-dic', '--texto', 'Marta, este es el estado:\n\n- todo bien']);
+  const dupId = Number(r.stdout.match(/#(\d+)/)[1]);
+  const dupFile = path.join(mdir, '2026-12-01-marta-estado.md');
+  fs.writeFileSync(dupFile, '<!-- Destino: WhatsApp -->\nMarta, este es el estado:\n\n- todo   bien\n');
+  imp = await client.call('msgs.importFile', { path: dupFile });
+  assert.deepEqual([imp.created, imp.msg.id, imp.msg.titulo], [false, dupId, 'Estado 1-dic'], 'archivo después de frap-msg: no duplica');
+  const dupFile2 = path.join(mdir, '2026-12-01-marta-cierre.md');
+  fs.writeFileSync(dupFile2, 'Marta, cierro el día.\n');
+  imp = await client.call('msgs.importFile', { path: dupFile2 });
+  assert.equal(imp.created, true);
+  r = await run(['add', '--para', 'Marta', '--titulo', 'Cierre', '--texto', 'Marta, cierro el día.']);
+  assert.match(r.stdout, new RegExp(`#${imp.msg.id} `), 'frap-msg después del archivo: completa el mismo');
+  const afterDup = (await client.call('msgs.list')).mensajes.filter((m) => /Marta, (este es el estado|cierro el día)/.test(m.texto));
+  assert.equal(afterDup.length, 2);
+  assert.equal(afterDup.find((m) => m.id === imp.msg.id).titulo, 'Cierre');
   // una ruta vieja que la IA vuelve a imprimir (p. ej. al retomar la conversación tras reiniciar) no se importa
   const oldFile = path.join(mdir, '2026-11-25-marta-viejo.md');
   fs.writeFileSync(oldFile, 'Mensaje de ayer');
