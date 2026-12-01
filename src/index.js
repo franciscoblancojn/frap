@@ -3770,7 +3770,7 @@
   const VOICE_KINDS = ['claude', 'codex', 'opencode'];
   const VOICE_MAX_MS = 5 * 60 * 1000;
   const VOICE_LANGS = { es: 'Español', en: 'English', auto: 'Auto' };
-  const voice = { rec: null, stream: null, ctx: null, analyser: null, chunks: [], started: 0, timer: null, busy: false, status: null, last: '', cancel: false };
+  const voice = { rec: null, stream: null, ctx: null, analyser: null, chunks: [], started: 0, timer: null, busy: false, status: null, last: '', cancel: false, file: null };
   const voiceTarget = () => { const t = activeTerm(); return t && t.info.alive !== false && VOICE_KINDS.includes(termKind(t)) ? t : null; };
   const VOICE_INCOMPATIBLE = 'Ventana no compatible con el sistema de voz: abre una terminal de claude, codex u opencode.';
 
@@ -3891,17 +3891,23 @@
     }
   }
   /** Audio grabado (webm/opus…) → WAV PCM 16 bits, 16 kHz, mono (lo que espera whisper.cpp). */
-  async function toWav16k(blob) {
+  async function toWav16k(blob) { return wavFromPcm(await toPcm16k(blob)); }
+  /** Cualquier audio que el navegador sepa leer (mp3, ogg/opus de WhatsApp, m4a, wav, webm, video…) → PCM 16 kHz mono. */
+  async function toPcm16k(blob, maxSec = Infinity) {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
     let decoded;
     try { decoded = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { ctx.close().catch(() => {}); }
+    if (decoded.duration > maxSec) throw new Error(`El audio dura ${fmtClock(decoded.duration * 1000)}: el máximo es ${fmtClock(maxSec * 1000)}`);
     const rate = 16000;
     const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
     const src = off.createBufferSource();
     src.buffer = decoded;
     src.connect(off.destination);
     src.start();
-    const pcm = (await off.startRendering()).getChannelData(0);
+    return (await off.startRendering()).getChannelData(0);
+  }
+  function wavFromPcm(pcm) {
+    const rate = 16000;
     const out = new DataView(new ArrayBuffer(44 + pcm.length * 2));
     const str = (o, txt) => { for (let i = 0; i < txt.length; i++) out.setUint8(o + i, txt.charCodeAt(i)); };
     str(0, 'RIFF'); out.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE');
@@ -3914,6 +3920,77 @@
     }
     return new Uint8Array(out.buffer);
   }
+  // ----- archivo de audio → texto (no se pega en la IA: queda en el panel para copiarlo) -----
+  const VOICE_FILE_MAX_SEC = 2 * 60 * 60; // 2 h
+  const VOICE_FILE_PART_SEC = 3 * 60; // se transcribe por partes de 3 min (cada llamada tiene su límite de tiempo)
+  function voicePickFile() {
+    if (voice.file && voice.file.busy) return;
+    const input = h('input', { type: 'file', accept: 'audio/*,video/*,.ogg,.opus,.oga,.m4a,.mp3,.wav,.webm,.aac,.flac,.amr' });
+    input.onchange = () => { if (input.files && input.files[0]) voiceTranscribeFile(input.files[0]); };
+    input.click();
+  }
+  async function voiceTranscribeFile(f) {
+    if (voice.file && voice.file.busy) return;
+    if (!Bridge.ready) { toast('Bridge desconectado', 'err'); return; }
+    let st;
+    try { st = await voiceStatus(); } catch (e) { toast(e.message, 'err'); return; }
+    if (!st.ready) { voiceInstallHelp(st); renderVoice(); return; }
+    const job = { name: f.name, busy: true, part: 0, parts: 0, text: '', dur: 0, cancel: false, phase: 'Leyendo el audio…' };
+    voice.file = job;
+    renderVoice();
+    try {
+      let pcm;
+      try { pcm = await toPcm16k(f, VOICE_FILE_MAX_SEC); } catch (e) { throw new Error(/máximo/.test(e.message) ? e.message : `No se pudo leer ${f.name} como audio (${e.message || e.name})`); }
+      job.dur = pcm.length / 16000;
+      const step = VOICE_FILE_PART_SEC * 16000;
+      job.parts = Math.max(1, Math.ceil(pcm.length / step));
+      const texts = [];
+      for (let i = 0; i < job.parts; i++) {
+        if (job.cancel || voice.file !== job) return;
+        job.part = i + 1;
+        job.phase = job.parts > 1 ? `Transcribiendo ${job.part}/${job.parts}…` : 'Transcribiendo…';
+        renderVoice();
+        const r = await Bridge.call('voice.transcribe', { audio: bytesToBase64(wavFromPcm(pcm.subarray(i * step, (i + 1) * step))), lang: state.voice.lang || 'es' });
+        if (r.text) texts.push(r.text);
+        job.text = texts.join('\n\n'); // se ve lo que va saliendo
+      }
+      if (!job.text) toast(`No se entendió nada en ${f.name}`);
+      else toast(`Transcrito ${f.name} (${fmtClock(job.dur * 1000)})`, 'ok');
+    } catch (e) {
+      job.error = e.message;
+      toast(e.message, 'err');
+    } finally {
+      job.busy = false;
+      renderVoice();
+    }
+  }
+  /** Caja con el texto del archivo: seleccionable, copiar y quitar. */
+  function voiceFileBox() {
+    const j = voice.file;
+    if (!j) return null;
+    return h('div.voice-file',
+      h('div.voice-file-head',
+        h('span.grow', { title: j.name }, `🎧 ${j.name}${j.dur ? ` · ${fmtClock(j.dur * 1000)}` : ''}`),
+        j.busy ? h('span.muted', j.phase) : null,
+        !j.busy && j.text ? h('button.icon.mini', { title: 'Copiar el texto', onclick: () => { copyText(j.text); toast('Texto copiado', 'ok'); } }, '⧉') : null,
+        h('button.icon.mini', { title: j.busy ? 'Cancelar' : 'Quitar', onclick: () => { j.cancel = true; voice.file = null; renderVoice(); } }, '✕')),
+      j.text ? h('pre.voice-file-text', j.text) : j.error ? h('div.voice-warn', j.error) : null);
+  }
+  // soltar un archivo de audio sobre el módulo de voz: igual que 🎧
+  (() => {
+    const dock = $('#voice-dock');
+    if (!dock) return;
+    const isFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+    dock.addEventListener('dragover', (e) => { if (isFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dock.classList.add('drop'); } });
+    dock.addEventListener('dragleave', (e) => { if (!dock.contains(e.relatedTarget)) dock.classList.remove('drop'); });
+    dock.addEventListener('drop', (e) => {
+      dock.classList.remove('drop');
+      if (!isFiles(e)) return;
+      e.preventDefault();
+      const f = e.dataTransfer.files[0];
+      if (f) voiceTranscribeFile(f);
+    });
+  })();
   function bytesToBase64(bytes) {
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
@@ -3942,6 +4019,7 @@
         btn,
         h('span.voice-target.grow', { class: `voice-target grow${t ? '' : ' muted'}`, title: t ? (t.info.meta || {}).cwd || '' : VOICE_INCOMPATIBLE },
           rec ? h('span.voice-level', h('span')) : t ? `→ ${termTitle(t)}` : 'no compatible'),
+        h('button.icon.voice-file-btn', { title: 'Audio a texto: elige un archivo de audio (mp3, ogg/opus de WhatsApp, m4a, wav…) y el texto queda aquí para copiarlo; no se manda a la IA. También puedes soltar el archivo sobre este módulo', disabled: !!(voice.file && voice.file.busy), onclick: voicePickFile }, '🎧'),
         lang),
       st && !st.ready ? h('div.voice-warn', 'Motor de voz sin instalar · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); voiceInstallHelp(st); } }, 'cómo instalar')) : null,
       voice.last && !rec ? h('div.voice-last',
@@ -3949,6 +4027,7 @@
         h('button.icon.mini', { title: 'Copiar', onclick: () => { copyText(voice.last); toast('Copiado', 'ok'); } }, '⧉'),
         t ? h('button.icon.mini', { title: `Pegar otra vez en "${termTitle(t)}"`, onclick: () => sendToTerminal(voice.last, false) }, '⤶') : null,
         h('button.icon.mini', { title: 'Quitar', onclick: () => { voice.last = ''; renderVoice(); } }, '✕')) : null,
+      voiceFileBox(),
     ].filter(Boolean)); // replaceChildren(null) insertaría el texto "null"
   }
 

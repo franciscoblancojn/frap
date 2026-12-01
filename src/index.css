@@ -1141,6 +1141,13 @@ li.CodeMirror-hint-active { background: var(--accent); color: var(--bg); }
 .voice-last { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--fg-2); }
 .voice-last .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .voice-btn.rec { animation: none; } }
+/* 🎧 archivo de audio → texto: queda en el panel para copiarlo */
+.voice-file-btn { font-size: 13px; padding: 2px 6px; }
+#voice-dock.drop { outline: 2px dashed var(--accent); outline-offset: -3px; }
+.voice-file { display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.voice-file-head { display: flex; align-items: center; gap: 6px; color: var(--fg-2); min-width: 0; }
+.voice-file-head .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.voice-file-text { margin: 0; max-height: 220px; overflow: auto; padding: 6px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); font: 12px/1.45 var(--sans); white-space: pre-wrap; word-break: break-word; user-select: text; color: var(--fg); }
 
 .project-head .pname { cursor: pointer; }
 
