@@ -1414,6 +1414,11 @@ li.CodeMirror-hint-active { background: var(--accent); color: var(--bg); }
 .term-person { position: absolute; top: 6px; right: 16px; z-index: 20; display: flex; gap: 5px; align-items: center; }
 .term-pane button.term-pin { width: 26px; height: 24px; padding: 0; background: var(--bg-3); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; box-shadow: 0 1px 6px rgba(0, 0, 0, .55); }
 .term-pane button.term-pin:hover { border-color: var(--accent); background: var(--bg-hover); }
+/* 💾 guardada en el sessions.json de su carpeta · 📥 sin guardar (clic: guardarla) */
+.term-pane button.term-save { width: 26px; height: 24px; padding: 0; background: var(--bg-3); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; box-shadow: 0 1px 6px rgba(0, 0, 0, .55); }
+.term-pane button.term-save.saved { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+.term-pane button.term-save.unsaved { border-color: var(--warn); }
+.term-pane button.term-save:hover { border-color: var(--accent); background: var(--bg-hover); }
 .term-person.with-tools { right: 82px; }
 .term-pane button.term-person-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; background: var(--bg-3); border: 1px solid var(--line); border-radius: 999px; color: var(--fg); font-size: 12px; box-shadow: 0 1px 6px rgba(0, 0, 0, .55); max-width: 280px; }
 .term-pane button.term-person-btn:not(.unassigned) { border-color: color-mix(in srgb, var(--pc, var(--line)) 70%, var(--line)); }

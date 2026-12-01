@@ -325,6 +325,7 @@ function sessionInfo(s) {
   return {
     sid: s.sid, pid: s.pid, meta: s.meta, created: s.created,
     lastOutput: s.lastOutput, alive: s.alive, exitCode: s.exitCode, notice: s.notice || null,
+    saved: !!s.saved, // su conversación de IA está en el sessions.json de su carpeta
   };
 }
 function saveMeta(s) {
@@ -454,6 +455,18 @@ function opencodeRecentSession(cwd, since, claimed) {
     });
   });
 }
+/** ¿La conversación de la terminal está en el sessions.json de su carpeta? Actualiza s.saved; true si cambió. */
+function refreshSaved(s) {
+  const a = s.meta.agent;
+  let v = false;
+  if (a && a.session && s.meta.cwd) {
+    const list = sessfile.read(s.meta.cwd);
+    v = !!(list && list.some((e) => e.tool === a.tool && e.id === a.session));
+  }
+  if (v === !!s.saved) return false;
+  s.saved = v;
+  return true;
+}
 /** Guarda la conversación de la terminal en el sessions.json de su carpeta. */
 function syncSessFile(s) {
   const a = s.meta.agent;
@@ -462,43 +475,78 @@ function syncSessFile(s) {
     tool: a.tool, id: a.session, name: s.meta.title, kind: s.meta.kind || a.tool, sid: s.sid,
     named: !!s.meta.named, icon: s.meta.icon || undefined, person: s.meta.person || undefined,
   });
+  refreshSaved(s);
 }
+/** Busca la conversación de IA que corre en la terminal (claude, codex u opencode). true si cambió meta.agent. */
+async function detectAgent(s, rows, claimed) {
+  const tree = descendants(rows, s.pid);
+  let found = null;
+  for (const r of tree) { const id = claudeSessionOf(r.pid); if (id) { found = { tool: 'claude', session: id }; break; } }
+  if (!found) {
+    const procs = tree.filter((r) => agentToolOf(r.args));
+    const tool = procs.length ? agentToolOf(procs[0].args) : null;
+    const cur = s.meta.agent;
+    if (tool && cur && cur.tool === tool && tool === 'opencode') found = cur; // ya identificada: se conserva
+    else if (tool) {
+      const since = Date.now() - Math.max(...procs.map((r) => r.etime)) * 1000 - 5000;
+      const cwd = procCwd(procs[0].pid, s.meta.cwd);
+      const mine = new Set([...claimed].filter((id) => !(cur && cur.session === id)));
+      const id = tool === 'codex'
+        ? codexOpenRollout(procs.map((r) => r.pid)) || (cur && cur.tool === 'codex' ? null : codexRecentRollout(cwd, since, mine))
+        : await opencodeRecentSession(cwd, since, mine);
+      if (id) found = { tool, session: id };
+    }
+  }
+  if (!found) return false; // sin IA ahora: se conserva la última conocida (sirve para retomarla)
+  const cur = s.meta.agent;
+  if (cur && cur.tool === found.tool && cur.session === found.session) return false;
+  if (cur && cur.session) claimed.delete(cur.session);
+  claimed.add(found.session);
+  s.meta.agent = found;
+  saveMeta(s);
+  syncSessFile(s);
+  return true;
+}
+const liveSessions = () => [...sessions.values()].filter((s) => s.alive && !s.closing);
+const claimedIds = (except) => new Set(liveSessions().filter((x) => x !== except).map((x) => x.meta.agent && x.meta.agent.session).filter(Boolean));
 async function scanAgentSessions() {
-  const live = [...sessions.values()].filter((s) => s.alive && !s.closing);
+  const live = liveSessions();
   if (!live.length) return;
   const rows = await psTable();
-  const claimed = new Set(live.map((s) => s.meta.agent && s.meta.agent.session).filter(Boolean));
+  const claimed = claimedIds();
   let changed = false;
   for (const s of live) {
-    const tree = descendants(rows, s.pid);
-    let found = null;
-    for (const r of tree) { const id = claudeSessionOf(r.pid); if (id) { found = { tool: 'claude', session: id }; break; } }
-    if (!found) {
-      const procs = tree.filter((r) => agentToolOf(r.args));
-      const tool = procs.length ? agentToolOf(procs[0].args) : null;
-      const cur = s.meta.agent;
-      if (tool && cur && cur.tool === tool && tool === 'opencode') found = cur; // ya identificada: se conserva
-      else if (tool) {
-        const since = Date.now() - Math.max(...procs.map((r) => r.etime)) * 1000 - 5000;
-        const cwd = procCwd(procs[0].pid, s.meta.cwd);
-        const mine = new Set([...claimed].filter((id) => !(cur && cur.session === id)));
-        const id = tool === 'codex'
-          ? codexOpenRollout(procs.map((r) => r.pid)) || (cur && cur.tool === 'codex' ? null : codexRecentRollout(cwd, since, mine))
-          : await opencodeRecentSession(cwd, since, mine);
-        if (id) found = { tool, session: id };
-      }
-    }
-    if (!found) continue; // sin IA ahora: se conserva la última conocida (sirve para retomarla)
-    const cur = s.meta.agent;
-    if (cur && cur.tool === found.tool && cur.session === found.session) continue;
-    if (cur && cur.session) claimed.delete(cur.session);
-    claimed.add(found.session);
-    s.meta.agent = found;
-    saveMeta(s);
-    syncSessFile(s);
-    changed = true;
+    if (await detectAgent(s, rows, claimed)) changed = true;
+    if (refreshSaved(s)) changed = true; // p. ej. alguien borró el sessions.json
   }
   if (changed) broadcast({ ev: 'sessions' });
+}
+/**
+ * Guarda YA la conversación de una terminal (botón de la franja o al escribirle): la busca si aún no se conoce y la
+ * escribe en el sessions.json. → {saved, agent, reason?}
+ */
+async function saveSessionNow(s) {
+  const before = !!s.saved;
+  await detectAgent(s, await psTable(), claimedIds(s));
+  const a = s.meta.agent;
+  let reason;
+  if (!a || !a.session) reason = 'Aún no hay conversación de IA en esta terminal (escríbele algo y vuelve a intentarlo)';
+  else {
+    syncSessFile(s);
+    if (!s.saved) reason = `No se pudo escribir ${path.join(s.meta.cwd || '', sessfile.FILE)} (¿ya hay uno que no es de FRAP?)`;
+  }
+  if (before !== !!s.saved) broadcast({ ev: 'sessions' });
+  return { saved: !!s.saved, agent: a || null, ...(reason ? { reason } : {}) };
+}
+const AGENT_KINDS_SAVE = new Set(['claude', 'codex', 'opencode']);
+/** Al escribirle a una terminal de IA que aún no está guardada: se intenta guardar (como mucho cada 10 s). */
+function saveOnInput(s) {
+  if (s.saved || s.saving || !s.alive || s.closing) return;
+  if (!AGENT_KINDS_SAVE.has(s.meta.kind) && !s.meta.agent) return;
+  if (Date.now() - (s.saveTry || 0) < 10000) return;
+  s.saveTry = Date.now();
+  s.saving = true;
+  saveSessionNow(s).catch(() => {}).finally(() => { s.saving = false; });
 }
 /**
  * Conversaciones de claude de una carpeta (~/.claude/projects/<carpeta con "-">/<id>.jsonl), las más recientes
@@ -1306,7 +1354,9 @@ const ops = {
     const all = s.chunks.join('');
     return { ...sessionInfo(s), buffer: all.slice(0, Math.max(0, all.length - s.pending.length)) };
   },
-  'session.input': ({ sid, data }) => { write(getSession(sid), String(data)); return true; },
+  'session.input': ({ sid, data }) => { const s = getSession(sid); write(s, String(data)); saveOnInput(s); return true; },
+  /** Botón 💾 de la franja: guarda ya la conversación de IA de la terminal en el sessions.json de su carpeta. */
+  'session.save': async ({ sid }) => saveSessionNow(getSession(sid)),
   // Botón "limpiar" de la terminal: vacía el historial del bridge y el de la sesión (frap_pty.py), para que la
   // salida borrada no vuelva al recargar la UI ni al reiniciar el bridge. Lo que aún no se emitió (`pending`) se queda.
   'session.clear': ({ sid }) => {
@@ -2408,7 +2458,7 @@ remote.init({
   sessions: () => [...sessions.values()],
   sessionInfo,
   attach: (sid) => { const s = getSession(sid); const all = s.chunks.join(''); return all.slice(0, Math.max(0, all.length - s.pending.length)); },
-  write: (sid, data) => write(getSession(sid), data),
+  write: (sid, data) => { const s = getSession(sid); write(s, data); saveOnInput(s); }, // desde el celular también se guarda
   seen: (sid) => ops['session.seen']({ sid }),
   create: (args) => createSession({ ...args, env: undefined }),
   kill: (sid) => ops['session.kill']({ sid }),

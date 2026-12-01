@@ -261,6 +261,42 @@ fs.writeSync(fd,JSON.stringify({type:'session_meta',payload:{id:process.argv[2],
   assert.deepEqual(read(), { otra: 'cosa' });
 });
 
+test('session.save y al escribir: la sesión de IA queda en sessions.json; sessions.list dice si está guardada', async () => {
+  const cwd = path.join(root, 'repo-save');
+  fs.mkdirSync(cwd, { recursive: true });
+  const fake = path.join(root, 'fake-claude-save.js');
+  fs.writeFileSync(fake, `const fs=require('fs'),p=require('path');const d=p.join(process.env.HOME,'.claude','sessions');fs.mkdirSync(d,{recursive:true});
+fs.writeFileSync(p.join(d,process.pid+'.json'),JSON.stringify({pid:process.pid,sessionId:process.argv[2],cwd:process.cwd(),kind:'interactive'}));
+process.stdin.resume();setInterval(()=>{},1000);`);
+  const id = '33333333-3333-4333-8333-333333333333';
+  const s = await client.call('session.create', { cwd, cmd: [process.execPath, fake, id], meta: { kind: 'claude', projectId: 'p1', title: 'guardar' } });
+  const info = async () => (await client.call('sessions.list')).find((x) => x.sid === s.sid);
+  const until = async (fn) => { for (let i = 0; i < 50; i++) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 120)); } return false; };
+  const file = path.join(cwd, 'sessions.json');
+  assert.ok(await until(async () => (await info()).saved), 'se guarda al detectar la conversación');
+  // se borra el archivo: el bridge lo nota y la marca sin guardar
+  fs.rmSync(file);
+  assert.ok(await until(async () => !(await info()).saved), 'sin sessions.json: saved = false');
+  // al escribirle se vuelve a guardar sola
+  await client.call('session.input', { sid: s.sid, data: 'hola' });
+  assert.ok(await until(async () => (await info()).saved && fs.existsSync(file)), 'al interactuar se guarda');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8'))[0].id, id);
+  // y con el botón (session.save)
+  fs.rmSync(file);
+  assert.ok(await until(async () => !(await info()).saved));
+  const r = await client.call('session.save', { sid: s.sid });
+  assert.equal(r.saved, true);
+  assert.deepEqual(r.agent, { tool: 'claude', session: id });
+  assert.ok(fs.existsSync(file));
+  // una terminal sin IA no se puede guardar: dice por qué
+  const sh = await client.call('session.create', { cwd, cmd: ['/bin/sh'], meta: { kind: 'shell', projectId: 'p1' } });
+  const r2 = await client.call('session.save', { sid: sh.sid });
+  assert.equal(r2.saved, false);
+  assert.match(r2.reason, /Aún no hay conversación/);
+  for (const x of [s, sh]) await client.call('session.kill', { sid: x.sid });
+  for (const x of [s, sh]) await client.waitFor((e) => e.ev === 'exit' && e.sid === x.sid, 8000);
+});
+
 test('drop.*: archivo arrastrado a una terminal: se busca por nombre, tamaño y fecha en las raíces; si no está, copia en FRAP_HOME/arrastrados', async () => {
   const deep = path.join(root, 'Descargas', 'a', 'b');
   fs.mkdirSync(deep, { recursive: true });

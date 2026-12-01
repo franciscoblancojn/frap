@@ -437,7 +437,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -6375,19 +6375,33 @@
     const showPin = rtabOn('todos') && isAgentTerm(t);
     const showPerson = teamOn() && isAgentTerm(t);
     const showRead = isClaudeTerm(t);
-    if (!showPin && !showPerson && !showRead) { if (chip) chip.remove(); return; }
+    const showSave = isAgentTerm(t) && termKind(t) !== 'ssh' && t.info.alive !== false;
+    if (!showPin && !showPerson && !showRead && !showSave) { if (chip) chip.remove(); return; }
     if (!chip) { chip = h('div.term-person'); t.pane.append(chip); }
     chip.classList.toggle('with-tools', !!t.pane.querySelector('.term-tools'));
     const p = teamPerson((t.info.meta || {}).person);
     const pin = showPin ? h('button.term-pin', { title: 'Guardar como pendientes la lista que te dio la IA (escribe la petición en la terminal; tú pulsas Enter)', onmousedown: (e) => e.preventDefault(), onclick: () => todoAskSave(t) }, '📌') : null;
     const reading = !!(t.reader && t.reader.open);
     const read = showRead ? h(`button.term-read${reading ? '.on' : ''}`, { title: reading ? 'Volver a la terminal' : 'Vista de lectura: los mensajes de claude en cajas y los procesos (Bash, Read, Edit…) plegados; puedes escribirle desde abajo', onmousedown: (e) => e.preventDefault(), onclick: () => readerToggle(t) }, reading ? '⌨' : '📖') : null;
-    chip.replaceChildren(...[read, pin, !showPerson ? null : p
+    const m = t.info.meta || {};
+    const save = !showSave ? null : t.info.saved
+      ? h('button.term-save.saved', { title: `Sesión guardada en ${tilde(m.cwd || '')}/sessions.json\n${m.agent ? `${m.agent.tool} · ${m.agent.session}\n` : ''}Si se cierra con el equipo, FRAP la reabre retomando esta conversación`, onmousedown: (e) => e.preventDefault(), onclick: () => toast(`Guardada en ${tilde(m.cwd || '')}/sessions.json`, 'ok') }, '💾')
+      : h('button.term-save.unsaved', { title: 'Esta sesión aún no está guardada en el sessions.json de su carpeta.\nClic: guardarla ahora (también se guarda sola al escribirle a la IA)', onmousedown: (e) => e.preventDefault(), onclick: () => termSaveSession(t) }, '📥');
+    chip.replaceChildren(...[save, read, pin, !showPerson ? null : p
       ? h('button.term-person-btn', { style: `--pc:${teamColor(p)}`, title: `Sesión asignada a ${p.name} (${p.role})${p.descripcion ? `\n${p.descripcion}` : ''}\nLa IA lo sabe con la skill frap-equipo. Clic: cambiar`, onmousedown: (e) => e.preventDefault(), onclick: (e) => teamMenu(e, t) },
         teamAvatar(p, '.term-person-ico'), h('span.term-person-name', { style: `color:${teamColor(p)}` }, p.name), h('span.muted.term-person-role', p.role))
       : h('button.term-person-btn.unassigned', { title: 'Asignar esta sesión a una persona del equipo (p. ej. todo lo de tu jefe): la IA escribirá para ella', onmousedown: (e) => e.preventDefault(), onclick: (e) => teamMenu(e, t) }, '＋ Asignar sesión')].filter(Boolean));
   }
   function renderTeamChips() { for (const t of terms.values()) renderTeamChip(t); }
+  /** 📥 de la franja: guarda ya la conversación de IA de la terminal en el sessions.json de su carpeta. */
+  async function termSaveSession(t) {
+    if (!Bridge.ready) { toast('Bridge desconectado', 'err'); return; }
+    try {
+      const r = await Bridge.call('session.save', { sid: t.sid });
+      if (r.saved) toast(`Sesión guardada en ${tilde((t.info.meta || {}).cwd || '')}/sessions.json (${r.agent.tool})`, 'ok');
+      else toast(r.reason || 'No se pudo guardar la sesión', 'err');
+    } catch (e) { toast(e.message, 'err'); }
+  }
 
   // ---------- 📖 vista de lectura de una sesión de claude ----------
   // Lee la conversación (claude.transcript: el .jsonl que escribe claude) y la muestra como página: tus mensajes, los
