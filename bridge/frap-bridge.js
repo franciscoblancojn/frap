@@ -32,6 +32,8 @@ const messages = require('./messages');
 const captures = require('./captures');
 const alerts = require('./alerts');
 const remote = require('./remote');
+const sessfile = require('./sessfile');
+const drops = require('./drops');
 
 const VERSION = '1.3.0';
 const STARTED_AT = Date.now();
@@ -385,19 +387,115 @@ function claudeSessionOf(pid) {
     return m && Number(m.pid) === Number(pid) && UUID_RE.test(String(m.sessionId || '')) ? String(m.sessionId) : null;
   } catch (_) { return null; }
 }
+// codex: ~/.codex/sessions/AAAA/MM/DD/rollout-<fecha>-<id>.jsonl (la primera línea, session_meta, trae el cwd).
+// opencode: tabla `session` de ~/.local/share/opencode/opencode.db (se lee con sqlite3 -readonly).
+const CODEX_SESSIONS_DIR = path.join(process.env.CODEX_HOME || path.join(HOME, '.codex'), 'sessions');
+const OPENCODE_DB = process.env.FRAP_OPENCODE_DB || path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'opencode', 'opencode.db');
+const ROLLOUT_RE = /rollout-[^/]*?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
+const OPENCODE_ID_RE = /^ses_[A-Za-z0-9]{8,60}$/;
+/** 'codex' | 'opencode' si el proceso es uno de ellos (también tras un `node …/codex`). */
+function agentToolOf(args) {
+  for (const tok of String(args || '').split(/\s+/).slice(0, 2)) {
+    const b = path.basename(tok).replace(/^\./, '');
+    if (b === 'codex' || b.startsWith('codex-')) return 'codex';
+    if (b === 'opencode' || b.startsWith('opencode-')) return 'opencode';
+  }
+  return null;
+}
+function procCwd(pid, fallback) {
+  try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch (_) { return fallback; }
+}
+/** El rollout que codex tiene abierto (si el sistema deja verlo en /proc). */
+function codexOpenRollout(pids) {
+  for (const pid of pids) {
+    let fds = [];
+    try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch (_) { continue; }
+    for (const fd of fds) {
+      let t = '';
+      try { t = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); } catch (_) { continue; }
+      const m = t.startsWith(CODEX_SESSIONS_DIR) && t.match(ROLLOUT_RE);
+      if (m) return m[1];
+    }
+  }
+  return null;
+}
+/** Si no: el rollout más reciente de esa carpeta, usado desde que arrancó el proceso y que no sea de otra terminal. */
+function codexRecentRollout(cwd, since, claimed) {
+  const files = [];
+  for (let t = since - 86400000; t <= Date.now() + 86400000; t += 86400000) {
+    const d = new Date(t);
+    const dir = path.join(CODEX_SESSIONS_DIR, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch (_) { continue; }
+    for (const n of names) {
+      const m = n.match(ROLLOUT_RE);
+      if (!m || claimed.has(m[1])) continue;
+      try { const st = fs.statSync(path.join(dir, n)); if (st.mtimeMs >= since) files.push({ id: m[1], file: path.join(dir, n), mtime: st.mtimeMs }); } catch (_) { /* se borró */ }
+    }
+  }
+  files.sort((a, b) => b.mtime - a.mtime);
+  for (const f of files) {
+    try {
+      const first = readSlice(f.file, 0, 256 * 1024).split('\n')[0];
+      const j = JSON.parse(first);
+      if (j && j.payload && path.resolve(String(j.payload.cwd || '')) === path.resolve(cwd)) return f.id;
+    } catch (_) { /* línea muy larga o no es JSON */ }
+  }
+  return null;
+}
+function opencodeRecentSession(cwd, since, claimed) {
+  if (!fs.existsSync(OPENCODE_DB)) return Promise.resolve(null);
+  const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
+  const sql = `select id from session where directory = ${q(path.resolve(cwd))} and parent_id is null and time_updated >= ${Math.floor(since)} order by time_updated desc limit 20;`;
+  return new Promise((resolve) => {
+    execFile('sqlite3', ['-readonly', OPENCODE_DB, sql], { timeout: 4000 }, (err, out) => {
+      if (err) return resolve(null);
+      resolve(String(out).split('\n').map((x) => x.trim()).find((id) => OPENCODE_ID_RE.test(id) && !claimed.has(id)) || null);
+    });
+  });
+}
+/** Guarda la conversación de la terminal en el sessions.json de su carpeta. */
+function syncSessFile(s) {
+  const a = s.meta.agent;
+  if (!a || !a.session || !s.meta.cwd || s.closing || s.meta.sshId) return;
+  sessfile.upsert(s.meta.cwd, {
+    tool: a.tool, id: a.session, name: s.meta.title, kind: s.meta.kind || a.tool, sid: s.sid,
+    named: !!s.meta.named, icon: s.meta.icon || undefined, person: s.meta.person || undefined,
+  });
+}
 async function scanAgentSessions() {
   const live = [...sessions.values()].filter((s) => s.alive && !s.closing);
   if (!live.length) return;
   const rows = await psTable();
+  const claimed = new Set(live.map((s) => s.meta.agent && s.meta.agent.session).filter(Boolean));
   let changed = false;
   for (const s of live) {
-    let id = null;
-    for (const r of descendants(rows, s.pid)) { id = claudeSessionOf(r.pid); if (id) break; }
-    if (!id) continue; // sin claude ahora: se conserva la última conocida (sirve para retomarla)
+    const tree = descendants(rows, s.pid);
+    let found = null;
+    for (const r of tree) { const id = claudeSessionOf(r.pid); if (id) { found = { tool: 'claude', session: id }; break; } }
+    if (!found) {
+      const procs = tree.filter((r) => agentToolOf(r.args));
+      const tool = procs.length ? agentToolOf(procs[0].args) : null;
+      const cur = s.meta.agent;
+      if (tool && cur && cur.tool === tool && tool === 'opencode') found = cur; // ya identificada: se conserva
+      else if (tool) {
+        const since = Date.now() - Math.max(...procs.map((r) => r.etime)) * 1000 - 5000;
+        const cwd = procCwd(procs[0].pid, s.meta.cwd);
+        const mine = new Set([...claimed].filter((id) => !(cur && cur.session === id)));
+        const id = tool === 'codex'
+          ? codexOpenRollout(procs.map((r) => r.pid)) || (cur && cur.tool === 'codex' ? null : codexRecentRollout(cwd, since, mine))
+          : await opencodeRecentSession(cwd, since, mine);
+        if (id) found = { tool, session: id };
+      }
+    }
+    if (!found) continue; // sin IA ahora: se conserva la última conocida (sirve para retomarla)
     const cur = s.meta.agent;
-    if (cur && cur.tool === 'claude' && cur.session === id) continue;
-    s.meta.agent = { tool: 'claude', session: id };
+    if (cur && cur.tool === found.tool && cur.session === found.session) continue;
+    if (cur && cur.session) claimed.delete(cur.session);
+    claimed.add(found.session);
+    s.meta.agent = found;
     saveMeta(s);
+    syncSessFile(s);
     changed = true;
   }
   if (changed) broadcast({ ev: 'sessions' });
@@ -723,6 +821,7 @@ async function createSession({ cwd, cols = 100, rows = 30, meta = {}, init = '',
     throw e;
   }
   if (init) setTimeout(() => { if (!s.initSent) { s.initSent = true; write(s, init + '\r'); } }, 1500);
+  syncSessFile(s); // abierta ya con su conversación (meta.agent): queda en el sessions.json de la carpeta
   broadcast({ ev: 'sessions' });
   return sessionInfo(s);
 }
@@ -1229,6 +1328,7 @@ const ops = {
     const s = getSession(sid);
     Object.assign(s.meta, meta || {});
     saveMeta(s);
+    syncSessFile(s); // nombre e ícono también en el sessions.json de la carpeta
     broadcast({ ev: 'sessions' });
     return sessionInfo(s);
   },
@@ -1243,6 +1343,7 @@ const ops = {
   },
   'session.kill': ({ sid }) => {
     const s = getSession(sid);
+    if (s.meta.cwd) sessfile.remove(s.meta.cwd, { sid }); // la cerró el usuario: ya no se ofrece reabrirla
     if (s.alive) {
       s.closing = true;
       s.meta.closing = true; // si el bridge se reinicia antes de que termine, el siguiente la sigue cerrando
@@ -1252,6 +1353,27 @@ const ops = {
     } else sessions.delete(sid);
     return true;
   },
+  // archivo arrastrado a una terminal: el navegador no da su ruta; se busca por nombre, tamaño y fecha en las raíces
+  'drop.locate': async ({ files, dirs } = {}) => {
+    const list = (Array.isArray(files) ? files : []).slice(0, 20).filter((f) => f && typeof f.name === 'string' && f.name && !/[/\\]/.test(f.name) && Number.isFinite(Number(f.size)));
+    const first = [];
+    for (const d of (Array.isArray(dirs) ? dirs : []).slice(0, 20)) { try { first.push(safePath(String(d))); } catch (_) { /* fuera de las raíces */ } }
+    const paths = await drops.locate(list, { first, roots: fsRoots(), home: HOME, allowed: (abs) => inAnyRoot(abs) });
+    return { paths };
+  },
+  // si no se encontró: copia en FRAP_HOME/arrastrados (por trozos) y se pega esa ruta
+  'drop.save': ({ name, data, file } = {}) => drops.save(FRAP_HOME, { name, data, file }),
+  // sessions.json de cada carpeta (conversaciones de IA abiertas desde FRAP): para reabrirlas con su conversación
+  'sessfile.list': ({ dirs } = {}) => {
+    const out = [];
+    for (const d of (Array.isArray(dirs) ? dirs : []).slice(0, 100)) {
+      let dir;
+      try { dir = safePath(String(d)); } catch (_) { continue; }
+      out.push({ dir: String(d), path: dir, entries: sessfile.read(dir) || [] });
+    }
+    return out;
+  },
+  'sessfile.forget': ({ dir, ids } = {}) => ({ removed: sessfile.remove(safePath(String(dir || '')), { ids: (Array.isArray(ids) ? ids : []).map(String) }) }),
   ps: async () => {
     const rows = await psTable();
     const out = {};

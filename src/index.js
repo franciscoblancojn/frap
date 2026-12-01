@@ -437,7 +437,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -508,6 +508,19 @@
       pane.append(h('div.term-tools',
         h('button.icon.term-tool', { title: 'Limpiar la terminal (borra también el historial guardado)', onmousedown: (e) => e.preventDefault(), onclick: () => termClear(t) }, termToolIcon('clear')),
         h('button.icon.term-tool', { title: 'Copiar todo el contenido de la terminal', onmousedown: (e) => e.preventDefault(), onclick: () => termCopyAll(t) }, termToolIcon('copy'))));
+    }
+
+    if (termKind(t) !== 'ssh') {
+      // arrastrar archivos a la terminal (chat de IA o shell): se pega su ruta, estén donde estén
+      pane.addEventListener('dragover', (e) => { if (codeDropKind(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; pane.classList.add('drop'); } });
+      pane.addEventListener('dragleave', (e) => { if (!pane.contains(e.relatedTarget)) pane.classList.remove('drop'); });
+      pane.addEventListener('drop', (e) => {
+        pane.classList.remove('drop');
+        if (!codeDropKind(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        termHandleDrop(t, e.dataTransfer);
+      });
     }
 
     const focusSplit = () => { if (t.sid !== state.activeSid && pane.classList.contains('split')) activate(t.sid); };
@@ -2063,12 +2076,46 @@
     state.lastTerms = snap;
     save();
   }
+  /**
+   * Suma a la foto las sesiones del sessions.json de cada carpeta (las escribe el bridge con el id de la conversación
+   * de claude, codex u opencode y el nombre de la terminal): si se perdió el estado de FRAP, igual se pueden reabrir.
+   * Las de la foto que no están en ningún sessions.json se quedan como estaban.
+   */
+  async function addSessFiles(lost) {
+    const dirs = [...new Set([...state.projects.flatMap((p) => p.folders), ...lost.map((t) => t.cwd).filter(Boolean)])];
+    let files = [];
+    try { files = await Bridge.call('sessfile.list', { dirs }); } catch (_) { return lost; } // bridge viejo
+    const open = new Set([...terms.values()].filter((x) => x.info.alive !== false).map((x) => ((x.info.meta || {}).agent || {}).session).filter(Boolean));
+    const out = lost.slice();
+    const projOf = (f) => state.projects.find((p) => p.folders.includes(f.dir) || p.folders.includes(f.path))
+      || state.projects.find((p) => p.folders.some((d) => f.path.startsWith(d.replace(/\/$/, '') + '/')));
+    for (const f of files) {
+      const p = projOf(f);
+      if (!p) continue;
+      for (const e of f.entries) {
+        if (open.has(e.id) || out.some((t) => t.agent && t.agent.session === e.id)) continue;
+        const agent = { tool: e.tool, session: e.id };
+        // la misma terminal en la foto, pero sin la conversación (codex/opencode antes de esto): se le pone
+        const same = out.find((t) => !(t.agent && t.agent.session) && t.projectId === p.id && (t.cwd || '') === f.path && t.kind === e.kind && t.title === e.name);
+        if (same) { same.agent = agent; same.fromFile = f.path; continue; }
+        out.push({ sid: `file:${e.id}`, projectId: p.id, kind: e.kind, title: e.name, cwd: f.path, agent, fromFile: f.path,
+          ...(e.named ? { named: true } : {}), ...(e.person ? { person: e.person } : {}), ...(e.icon ? { icon: e.icon } : {}) });
+      }
+    }
+    return out;
+  }
   async function checkRestore() {
     if (restoreChecked) return;
-    const lost = (state.lastTerms || []).filter((t) => t && !terms.has(t.sid) && project(t.projectId));
+    const lost = await addSessFiles((state.lastTerms || []).filter((t) => t && !terms.has(t.sid) && project(t.projectId)));
+    if (restoreChecked) return; // otra conexión ya lo decidió mientras se leían los archivos
     if (lost.length) {
       const r = await askRestore(lost);
       restoreLater = r === undefined ? lost : [];
+      if (r === null) { // descartadas: tampoco se ofrecen desde los sessions.json
+        const byDir = new Map();
+        for (const t of lost) if (t.fromFile) byDir.set(t.fromFile, [...(byDir.get(t.fromFile) || []), t.agent.session]);
+        for (const [dir, ids] of byDir) Bridge.call('sessfile.forget', { dir, ids }).catch(() => {});
+      }
       restoreChecked = true;
       if (r && r.chosen.length) {
         if (!sshInfo) await loadSsh();
@@ -2095,7 +2142,7 @@
         body: [
           h('p.muted', { style: 'margin:0' }, 'Las terminales viven mientras el equipo está encendido: al apagarlo o reiniciarlo se cierran. ¿Reabrirlas en sus carpetas?'),
           cg.el,
-          h('label.xp-item', resume, h('span', 'Retomar la conversación de cada terminal'), h('span.muted', 'claude --resume <la de esa terminal> · codex resume --last · opencode --continue')),
+          h('label.xp-item', resume, h('span', 'Retomar la conversación de cada terminal'), h('span.muted', 'la de esa terminal (claude --resume · codex resume · opencode --session) o, si no se conoce, la última de la carpeta')),
         ],
         foot: [
           h('button', { title: 'No volver a ofrecerlas', onclick: () => finish(null) }, 'Descartar'),
@@ -4970,6 +5017,69 @@
       toast(`${f.name} no está en las carpetas del proyecto: lo abrí como archivo nuevo en ${tilde(root)} (Ctrl+S para guardarlo ahí)`, 'ok');
     }
   }
+  // ----- arrastrar archivos a una terminal: se pega su ruta -----
+  /**
+   * Del árbol de FRAP o con file:// la ruta llega tal cual. Del gestor de archivos el navegador solo da nombre, tamaño y
+   * fecha: el bridge lo busca (carpeta de la terminal, proyecto, Descargas, Escritorio… y el resto de las raíces) y, si no
+   * aparece (otro disco, /tmp…), se sube una copia a FRAP_HOME/arrastrados y se pega esa ruta.
+   */
+  function termHandleDrop(t, dt) {
+    // todo lo del DataTransfer se lee ya: después del evento deja de estar disponible
+    const frap = dt.getData('text/x-frap-path');
+    const uris = (dt.getData('text/uri-list') || '').split(/\r?\n/).filter((l) => l && !l.startsWith('#')).map(pathFromUri).filter(Boolean);
+    const text = dt.getData('text/plain');
+    const items = [...(dt.items || [])].filter((it) => it.kind === 'file');
+    const files = items.length
+      ? items.map((it) => ({ file: it.getAsFile(), dir: !!(it.webkitGetAsEntry && it.webkitGetAsEntry() && it.webkitGetAsEntry().isDirectory) })).filter((x) => x.file)
+      : [...(dt.files || [])].map((file) => ({ file, dir: false }));
+    (async () => {
+      let paths = [];
+      if (frap) paths = [frap];
+      else if (uris.length) paths = uris;
+      else if (files.length) paths = await termLocateDropped(t, files.slice(0, 20));
+      else { const p = pathFromUri(text); if (p) paths = [p]; }
+      paths = paths.filter(Boolean);
+      if (!paths.length) return;
+      if (t.info.alive === false) { toast('La terminal está cerrada', 'err'); return; }
+      // como pegado (bracketed paste): claude adjunta las imágenes y no se envía nada hasta pulsar Enter
+      Bridge.send('session.input', { sid: t.sid, data: `\x1b[200~${paths.map(shQuote).join(' ')} \x1b[201~` });
+      if (state.activeSid !== t.sid) activate(t.sid);
+      t.term.focus();
+    })().catch((e) => toast(e.message, 'err'));
+  }
+  async function termLocateDropped(t, files) {
+    if (!Bridge.ready) { toast('Bridge desconectado', 'err'); return []; }
+    const dirs = files.filter((x) => x.dir);
+    if (dirs.length) toast(`${dirs.map((x) => x.file.name).join(', ')}: de una carpeta arrastrada el navegador no da la ruta; arrástrala desde el árbol de FRAP o escríbela`, 'err');
+    const list = files.filter((x) => !x.dir).map((x) => x.file);
+    if (!list.length) return [];
+    const p = project((t.info.meta || {}).projectId);
+    const near = [(t.info.meta || {}).cwd, ...((p && p.folders) || [])].filter(Boolean);
+    const slow = setTimeout(() => toast(`Buscando ${list.length === 1 ? list[0].name : `${list.length} archivos`}…`), 700);
+    let found = [];
+    try { found = (await Bridge.call('drop.locate', { files: list.map((f) => ({ name: f.name, size: f.size, mtime: f.lastModified })), dirs: near })).paths || []; } finally { clearTimeout(slow); }
+    const out = [];
+    let copies = 0;
+    for (const [i, f] of list.entries()) {
+      if (found[i]) { out.push(found[i]); continue; }
+      try { out.push(await termSaveDropped(f)); copies++; } catch (e) { toast(`${f.name}: ${e.message}`, 'err'); }
+    }
+    if (copies) toast(copies === 1 ? 'No encontré el archivo en tus carpetas: pegué la ruta de una copia (se borra a los 7 días)' : `${copies} archivos no estaban en tus carpetas: pegué la ruta de sus copias (se borran a los 7 días)`, 'ok');
+    return out;
+  }
+  /** Sube una copia por trozos (drop.save) y devuelve su ruta. */
+  async function termSaveDropped(f) {
+    if (f.size > 200 * 1024 * 1024) throw new Error('pesa más de 200 MB: no se copia');
+    const CHUNK = 4 * 1024 * 1024;
+    let file;
+    for (let off = 0; off === 0 || off < f.size; off += CHUNK) {
+      const bytes = new Uint8Array(await f.slice(off, off + CHUNK).arrayBuffer());
+      const r = await Bridge.call('drop.save', { name: f.name, data: b64FromBytes(bytes), file });
+      file = r.file;
+      if (!f.size) break;
+    }
+    return file;
+  }
   // soltar un archivo fuera de donde se acepta no debe hacer que el navegador navegue a él (se perdería FRAP)
   window.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files') && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
   window.addEventListener('drop', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files') && !e.defaultPrevented) e.preventDefault(); });
@@ -5700,11 +5810,11 @@
     }
     const p = todoProject(t);
     if (!p) { toast(`La sesión ya no existe y su carpeta (${tilde(s.cwd || '?')}) no es de ningún proyecto`, 'err'); return; }
-    if (!(await confirmBox(`¿Reabrir la sesión «${s.title || 'claude'}»?`, `Ya no está abierta. Se abre una terminal de ${s.kind || 'claude'} en ${tilde(s.cwd || p.folders[0])}${s.agent && s.agent.session ? ' retomando su conversación (claude --resume)' : ''}.`))) return;
+    if (!(await confirmBox(`¿Reabrir la sesión «${s.title || 'claude'}»?`, `Ya no está abierta. Se abre una terminal de ${s.kind || 'claude'} en ${tilde(s.cwd || p.folders[0])}${s.agent && s.agent.session ? ' retomando su conversación' : ''}.`))) return;
     state.activeProject = p.id;
     if (modOn('left.sections') && !sectionProjects(activeSection()).some((x) => x.id === p.id)) state.ui.section = 'all';
     const kind = ['claude', 'codex', 'opencode'].includes(s.kind) ? s.kind : 'claude';
-    const resume = s.agent && s.agent.tool === 'claude' && /^[0-9a-f-]{36}$/i.test(s.agent.session || '') ? `${buildLaunch('claude', p)} --resume ${s.agent.session}` : undefined;
+    const resume = resumeInit({ kind, agent: s.agent }, p);
     await launch(kind, { cwd: s.cwd || p.folders[0], title: s.title || undefined, init: resume });
     const nt = activeTerm();
     if (nt) await (onNew ? onNew({ ...s, sid: nt.sid, projectId: p.id }) : todoSave({ id: t.id, session: { ...s, sid: nt.sid, projectId: p.id } }, true)); // queda con la sesión nueva
@@ -11649,6 +11759,16 @@
   // ======================================================================
   const EXPORT_FORMAT = 'frap-export';
   const RESUME = { claude: ' --continue', opencode: ' --continue' }; // codex: `codex resume --last`
+  /** Comando para retomar la conversación exacta de una terminal (agent = {tool, session}); undefined si no hay. */
+  function resumeInit(t, proj) {
+    const a = t.agent || {};
+    const id = String(a.session || '');
+    const cmdOf = (k) => (state.settings.launchers[k] || { cmd: k }).cmd;
+    if (a.tool === 'claude' && /^[0-9a-f-]{36}$/i.test(id)) return `${t.kind === 'claude' ? buildLaunch('claude', proj) : cmdOf('claude')} --resume ${id}`;
+    if (a.tool === 'codex' && /^[0-9a-f-]{36}$/i.test(id)) return `${cmdOf('codex')} resume ${id}`;
+    if (a.tool === 'opencode' && /^ses_[A-Za-z0-9]+$/.test(id)) return `${t.kind === 'opencode' ? buildLaunch('opencode', proj) : cmdOf('opencode')} --session ${id}`;
+    return undefined;
+  }
 
   /**
    * Grupo de casillas con una casilla padre (todas/ninguna, con estado intermedio).
@@ -12006,9 +12126,9 @@
         }
         const proj = project(p.id);
         let init;
-        const claudeId = t.agent && t.agent.tool === 'claude' && /^[0-9a-f-]{36}$/i.test(t.agent.session || '') ? t.agent.session : null;
-        // cada terminal retoma SU conversación de claude (con --continue todas abrían la última de la carpeta)
-        if (resume && claudeId) init = `${t.kind === 'claude' ? buildLaunch('claude', proj) : (state.settings.launchers.claude || { cmd: 'claude' }).cmd} --resume ${claudeId}`;
+        // cada terminal retoma SU conversación (con --continue todas abrían la última de la carpeta)
+        const own = resume ? resumeInit(t, proj) : undefined;
+        if (own) init = own;
         else if (resume && t.kind === 'codex') init = `${(state.settings.launchers.codex || { cmd: 'codex' }).cmd} resume --last`;
         else if (resume && RESUME[t.kind]) init = buildLaunch(t.kind, proj) + RESUME[t.kind];
         await launch(['shell', 'claude', 'codex', 'opencode'].includes(t.kind) ? t.kind : 'shell', { title: t.title, cwd: t.cwd, init, named: t.named, person: t.person, icon: t.icon });

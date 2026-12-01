@@ -214,6 +214,84 @@ setInterval(()=>{},1000);`);
   for (const m of made) await client.waitFor((e) => e.ev === 'exit' && e.sid === m.sid, 8000);
 });
 
+test('sessions.json: cada carpeta guarda sus conversaciones de IA (codex aquí) con el nombre de la terminal, fuera de git', async () => {
+  const cwd = path.join(root, 'repo-sess');
+  fs.mkdirSync(path.join(cwd, '.git', 'info'), { recursive: true });
+  // codex falso: escribe su rollout como Codex (session_meta con el cwd) y lo deja abierto
+  const bin = path.join(root, 'fakecodex');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.join(bin, 'codex');
+  fs.writeFileSync(fake, `#!${process.execPath}
+const fs=require('fs'),p=require('path');const d=new Date();const dir=p.join(process.env.HOME,'.codex','sessions',String(d.getFullYear()),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0'));
+fs.mkdirSync(dir,{recursive:true});const fd=fs.openSync(p.join(dir,'rollout-2026-01-01T00-00-00-'+process.argv[2]+'.jsonl'),'a');
+fs.writeSync(fd,JSON.stringify({type:'session_meta',payload:{id:process.argv[2],cwd:process.cwd()}})+'\\n');setInterval(()=>{},1000);`, { mode: 0o755 });
+  const id = '01a1eeda-6eca-7e42-89d9-3e59cda2418d';
+  const s = await client.call('session.create', { cwd, cmd: [fake, id], meta: { kind: 'codex', projectId: 'p1', title: 'pagos' } });
+  const file = path.join(cwd, 'sessions.json');
+  const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; } };
+  for (let i = 0; i < 40 && !read(); i++) await new Promise((r) => setTimeout(r, 150));
+  const list = read();
+  assert.ok(Array.isArray(list), 'sessions.json es un array');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].tool, 'codex');
+  assert.equal(list[0].id, id);
+  assert.equal(list[0].name, 'pagos');
+  assert.equal(list[0].sid, s.sid);
+  assert.match(fs.readFileSync(path.join(cwd, '.git', 'info', 'exclude'), 'utf8'), /^\/sessions\.json$/m, 'queda fuera de git');
+  // renombrar la terminal cambia el nombre guardado
+  await client.call('session.meta', { sid: s.sid, meta: { title: 'pagos v2', named: true } });
+  assert.equal(read()[0].name, 'pagos v2');
+  assert.equal(read()[0].named, true);
+  // sessfile.list lo devuelve por carpeta; fuera de las raíces no
+  const got = await client.call('sessfile.list', { dirs: [cwd, '/etc'] });
+  assert.equal(got.length, 1);
+  assert.equal(got[0].entries[0].id, id);
+  // cerrarla desde FRAP la quita (si el equipo se apaga, se queda para reabrirla)
+  await client.call('session.kill', { sid: s.sid });
+  await client.waitFor((e) => e.ev === 'exit' && e.sid === s.sid, 8000);
+  assert.deepEqual(read(), []);
+  // sessfile.forget quita conversaciones por id
+  fs.writeFileSync(file, JSON.stringify([{ tool: 'claude', id: '11111111-1111-4111-8111-111111111111', name: 'a' }, { tool: 'opencode', id: 'ses_abcdefghij12', name: 'b' }]));
+  assert.equal((await client.call('sessfile.forget', { dir: cwd, ids: ['ses_abcdefghij12'] })).removed, 1);
+  assert.deepEqual(read().map((e) => e.name), ['a']);
+  // un sessions.json que no es de FRAP no se toca
+  fs.writeFileSync(file, JSON.stringify({ otra: 'cosa' }));
+  assert.deepEqual((await client.call('sessfile.list', { dirs: [cwd] }))[0].entries, []);
+  assert.equal((await client.call('sessfile.forget', { dir: cwd, ids: ['x'] })).removed, 0);
+  assert.deepEqual(read(), { otra: 'cosa' });
+});
+
+test('drop.*: archivo arrastrado a una terminal: se busca por nombre, tamaño y fecha en las raíces; si no está, copia en FRAP_HOME/arrastrados', async () => {
+  const deep = path.join(root, 'Descargas', 'a', 'b');
+  fs.mkdirSync(deep, { recursive: true });
+  const f = path.join(deep, 'factura final.pdf');
+  fs.writeFileSync(f, 'contenido de prueba');
+  const st = fs.statSync(f);
+  // un homónimo con otro tamaño no confunde
+  fs.mkdirSync(path.join(root, 'otra'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'otra', 'factura final.pdf'), 'x');
+  const r = await client.call('drop.locate', { files: [
+    { name: 'factura final.pdf', size: st.size, mtime: st.mtimeMs },
+    { name: 'factura final.pdf', size: st.size, mtime: st.mtimeMs - 3600000 }, // otra fecha: no es el mismo
+    { name: 'no-existe.txt', size: 3, mtime: Date.now() },
+    { name: '../etc/passwd', size: 1 }, // con ruta: se ignora
+  ], dirs: [path.join(root, 'otra'), '/etc'] });
+  assert.deepEqual(r.paths, [f, null, null]);
+  // copia por trozos: queda con su nombre en FRAP_HOME/arrastrados/AAAA-MM-DD/<hora>/
+  const a = await client.call('drop.save', { name: 'captura 1.png', data: Buffer.from('hola ').toString('base64') });
+  const b = await client.call('drop.save', { name: 'captura 1.png', data: Buffer.from('mundo').toString('base64'), file: a.file });
+  assert.equal(b.file, a.file);
+  assert.equal(path.basename(a.file), 'captura 1.png');
+  assert.ok(a.file.startsWith(path.join(root, 'cfg', 'arrastrados') + path.sep));
+  assert.equal(fs.readFileSync(a.file, 'utf8'), 'hola mundo');
+  assert.equal(fs.statSync(a.file).mode & 0o777, 0o600);
+  // el nombre no puede sacar la copia de su carpeta, ni se puede agregar a archivos de fuera
+  const c = await client.call('drop.save', { name: '../../x.sh', data: '' });
+  assert.equal(path.basename(c.file), 'x.sh');
+  assert.ok(c.file.startsWith(path.join(root, 'cfg', 'arrastrados') + path.sep));
+  await assert.rejects(client.call('drop.save', { name: 'x', data: 'YQ==', file: path.join(root, 'otra', 'factura final.pdf') }), /no encontrada/);
+});
+
 test('team.*: equipo en local/equipo, sesión asignada (meta.person) y frap-team quien desde dentro de la sesión', async () => {
   const { execFile } = require('child_process');
   const juan = await client.call('team.save', { person: { name: 'Juan Pérez', role: 'Jefe', icon: '👨‍💼', descripcion: 'No le gusta que le pidan cosas por ssh.' } });
