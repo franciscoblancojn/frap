@@ -1,13 +1,13 @@
 /* FRAP · ventana de Captura (la abre el módulo «Captura» del panel derecho).
  * Script clásico (funciona en file://). Nunca innerHTML: todo con h() y textContent.
  *
- * - Pantallas: se conectan una vez con getDisplayMedia (en Wayland, GNOME pide elegirla en su diálogo) y quedan
- *   conectadas mientras esta ventana siga abierta. Con varias, «Todas» captura todas a la vez.
- * - 📷 Foto: toma la imagen de las pantallas elegidas (varias: una al lado de la otra) y abre el editor: seleccionar
- *   una región y recortar, acercar/alejar, lápiz para pintar encima, deshacer, copiar y guardar.
- * - 🎥 Video: graba (WebM) las pantallas elegidas (una por archivo); Pausar/Continuar y Detener (guarda).
- * - Guardar: se lo pasa a FRAP (la ventana que la abrió) por postMessage y FRAP lo sube al bridge (local/capturas/).
- *   Si FRAP ya no está, se descarga como un archivo normal.
+ * Las pantallas y la grabación viven en FRAP (index.js), no aquí: así cerrar esta ventana no desconecta las pantallas
+ * (no hay que volver a elegirlas en el diálogo del sistema) y un video sigue grabando. Esta ventana es el control
+ * remoto y el editor de fotos:
+ * - Muestra el estado que le manda FRAP (`cap-state`: pantallas, cuál capturar, grabación, último aviso) y le pide las
+ *   acciones (`cap` + type 'cmd': connect, disconnect, target, photo, video, pause, resume, stop).
+ * - 📷 Foto: FRAP compone la imagen de las pantallas elegidas y se la manda (`cap-cmd` edit) → editor: región y recorte,
+ *   zoom, lápiz, deshacer, copiar y guardar (`save`: FRAP la sube a local/capturas/). Sin FRAP, se descarga.
  */
 (function () {
   'use strict';
@@ -56,6 +56,13 @@
     });
   }
   function tell(type, data) { const w = frap(); if (w) w.postMessage(Object.assign({ frap: 'cap', type }, data), '*'); }
+  /** Una acción en FRAP (las pantallas y la grabación están allá). */
+  function cmd(name, extra) {
+    if (!frap()) { setMsg('Abre esta ventana desde FRAP (pestaña Captura → 📸 Tomar captura).', 'err'); return; }
+    tell('cmd', Object.assign({ cmd: name }, extra || {}));
+  }
+  let st = { screens: [], target: 'all', rec: null, msg: null }; // lo último que contó FRAP
+  let recBase = null; // {elapsed, at}: para contar los segundos entre avisos
   window.addEventListener('message', (e) => {
     if (!e.data || e.source !== window.opener) return;
     const d = e.data;
@@ -66,102 +73,18 @@
       if (d.ok) p.resolve(d.data); else p.reject(new Error(d.error || 'error'));
       return;
     }
-    if (d.frap !== 'cap-cmd') return;
-    if (d.cmd === 'ping') sendState();
-    else if (d.cmd === 'target') { setTarget(d.target); }
-    else if (d.cmd === 'photo') { window.focus(); photo(); }
-    else if (d.cmd === 'video') { if (!rec) startVideo(); }
-    else if (d.cmd === 'pause') pauseVideo();
-    else if (d.cmd === 'resume') resumeVideo();
-    else if (d.cmd === 'stop') stopVideo();
-    else if (d.cmd === 'edit' && d.blob) { window.focus(); editBlob(d.blob, d.name); }
+    if (d.frap === 'cap-state') {
+      st = { screens: d.screens || [], target: d.target || 'all', rec: d.rec || null, msg: d.msg || null };
+      recBase = st.rec ? { elapsed: st.rec.elapsed || 0, at: Date.now() } : null;
+      if (st.msg && st.msg.text) status = { text: st.msg.text, cls: st.msg.cls || '' };
+      renderCtl();
+      return;
+    }
+    if (d.frap === 'cap-cmd' && d.cmd === 'edit' && d.blob) { window.focus(); editBlob(d.blob, d.name); }
   });
-
-  // ---------- pantallas ----------
-  let screens = []; // {id, n, stream, track, video, label}
-  let nextScreen = 1;
-  let target = 'all';
   let status = { text: '', cls: '' };
   const setMsg = (text, cls) => { status = { text, cls: cls || '' }; renderCtl(); };
 
-  function screenSize(s) { return { w: s.video.videoWidth || (s.track.getSettings().width | 0), h: s.video.videoHeight || (s.track.getSettings().height | 0) }; }
-  function screenName(s) { const z = screenSize(s); return `Pantalla ${s.n}${z.w ? ` (${z.w}×${z.h})` : ''}`; }
-
-  async function connect() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { setMsg('Este navegador no permite capturar la pantalla.', 'err'); return null; }
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: 'monitor', frameRate: { ideal: 30, max: 30 }, cursor: 'always' },
-        audio: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'include',
-      });
-    } catch (e) {
-      setMsg(e && e.name === 'NotAllowedError' ? 'Cancelado: no se conectó ninguna pantalla.' : `No se pudo conectar: ${e.message || e}`, 'err');
-      return null;
-    }
-    const track = stream.getVideoTracks()[0];
-    const video = h('video', { muted: true, playsInline: true });
-    video.muted = true;
-    video.srcObject = stream;
-    const s = { id: `s${Date.now().toString(36)}${nextScreen}`, n: nextScreen++, stream, track, video, label: track.label || '' };
-    screens.push(s);
-    track.addEventListener('ended', () => { // el usuario dejó de compartir (indicador de GNOME) o se cerró
-      screens = screens.filter((x) => x !== s);
-      if (target === s.id) target = 'all';
-      if (rec) rec.parts.filter((p) => p.screen === s && p.mr.state !== 'inactive').forEach((p) => p.mr.stop());
-      renderCtl(); sendState();
-    });
-    try { await video.play(); } catch (_) { /* sin autoplay: se dibuja igual al tener datos */ }
-    await waitFrame(s);
-    setMsg(`${screenName(s)} conectada.`, 'ok');
-    sendState();
-    return s;
-  }
-  function waitFrame(s) {
-    if (s.video.readyState >= 2 && s.video.videoWidth) return Promise.resolve();
-    return new Promise((res) => {
-      const done = () => { s.video.removeEventListener('loadeddata', done); res(); };
-      s.video.addEventListener('loadeddata', done);
-      setTimeout(done, 3000);
-    });
-  }
-  function disconnect(s) { s.stream.getTracks().forEach((t) => t.stop()); screens = screens.filter((x) => x !== s); if (target === s.id) target = 'all'; renderCtl(); sendState(); }
-  function chosen() { return target === 'all' ? screens.slice() : screens.filter((s) => s.id === target); }
-  function setTarget(t) { target = t === 'all' || screens.some((s) => s.id === t) ? t : 'all'; renderCtl(); sendState(); }
-  /** Pantallas para capturar: las elegidas; si no hay ninguna conectada, conecta una (pide el diálogo de GNOME). */
-  async function need() {
-    if (!screens.length) { const s = await connect(); if (!s) return []; }
-    return chosen();
-  }
-
-  // ---------- estado hacia FRAP (el módulo lo muestra) ----------
-  function sendState() {
-    tell('state', {
-      screens: screens.map((s) => { const z = screenSize(s); return { id: s.id, name: screenName(s), w: z.w, h: z.h, label: s.label }; }),
-      target,
-      mode: editing ? 'editor' : 'ctl',
-      rec: rec ? { paused: rec.paused, elapsed: elapsed(), files: rec.parts.map((p) => p.name || '') } : null,
-    });
-  }
-
-  // ---------- 📷 foto ----------
-  async function photo() {
-    if (rec) { setMsg('Detén el video antes de tomar una foto.', 'err'); return; }
-    const list = await need();
-    if (!list.length) return;
-    for (const s of list) await waitFrame(s);
-    const sizes = list.map(screenSize);
-    const W = sizes.reduce((a, z) => a + z.w, 0);
-    const H = Math.max.apply(null, sizes.map((z) => z.h));
-    if (!W || !H) { setMsg('La pantalla aún no envía imagen: inténtalo de nuevo.', 'err'); return; }
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const x = c.getContext('2d');
-    x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
-    let off = 0;
-    list.forEach((s, i) => { x.drawImage(s.video, off, 0, sizes[i].w, sizes[i].h); off += sizes[i].w; });
-    openEditor(c, null);
-  }
   async function editBlob(blob, name) {
     try {
       const bmp = await createImageBitmap(blob);
@@ -171,6 +94,7 @@
       openEditor(c, name || null);
     } catch (e) { setMsg(`No se pudo abrir la imagen: ${e.message || e}`, 'err'); }
   }
+  function sendState() { tell('state', { mode: editing ? 'editor' : 'ctl' }); }
 
   // ---------- editor ----------
   let editing = null; // {base, view, ctx, zoom, tool, sel, undo[], color, width, from}
@@ -405,111 +329,44 @@
     else if (k === '1') setZoom(1);
   });
 
-  // ---------- 🎥 video ----------
-  let rec = null; // {parts:[{screen, mr, name, chain, mem}], start, paused, pausedAt, pausedMs, tick}
-  const elapsed = () => (rec ? (rec.paused ? rec.pausedAt : Date.now()) - rec.start - rec.pausedMs : 0);
-  function mime() {
-    for (const m of ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
-    return '';
-  }
-  async function startVideo() {
-    if (rec || editing) return;
-    if (!window.MediaRecorder) { setMsg('Este navegador no puede grabar video.', 'err'); return; }
-    const list = await need();
-    if (!list.length) return;
-    const st = stamp();
-    const parts = [];
-    for (const s of list) {
-      const want = `video-${st}${list.length > 1 || screens.length > 1 ? `-pantalla${s.n}` : ''}.webm`;
-      const part = { screen: s, name: null, mem: null, chain: Promise.resolve(), failed: null };
-      try { part.name = (await ask('vopen', { name: want })).name; } catch (_) { part.mem = []; part.name = want; } // sin FRAP: en memoria y se descarga
-      const mr = new MediaRecorder(s.stream, { mimeType: mime(), videoBitsPerSecond: 4000000 });
-      part.mr = mr;
-      mr.addEventListener('dataavailable', (e) => {
-        if (!e.data || !e.data.size) return;
-        if (part.mem) { part.mem.push(e.data); return; }
-        part.chain = part.chain.then(() => ask('vchunk', { name: part.name, blob: e.data }).catch((err) => { part.failed = err; }));
-      });
-      parts.push(part);
-    }
-    rec = { parts, start: Date.now(), paused: false, pausedAt: 0, pausedMs: 0 };
-    parts.forEach((p) => p.mr.start(2000));
-    rec.tick = setInterval(() => { renderRecTime(); sendState(); }, 1000);
-    setMsg('');
-    renderCtl(); sendState();
-  }
-  function pauseVideo() {
-    if (!rec || rec.paused) return;
-    rec.parts.forEach((p) => { if (p.mr.state === 'recording') p.mr.pause(); });
-    rec.paused = true; rec.pausedAt = Date.now();
-    renderCtl(); sendState();
-  }
-  function resumeVideo() {
-    if (!rec || !rec.paused) return;
-    rec.parts.forEach((p) => { if (p.mr.state === 'paused') p.mr.resume(); });
-    rec.pausedMs += Date.now() - rec.pausedAt;
-    rec.paused = false;
-    renderCtl(); sendState();
-  }
-  async function stopVideo() {
-    if (!rec) return;
-    const r = rec;
-    rec = null;
-    clearInterval(r.tick);
-    const dur = fmtTime((r.paused ? r.pausedAt : Date.now()) - r.start - r.pausedMs);
-    setMsg('Guardando el video…');
-    await Promise.all(r.parts.map((p) => new Promise((res) => {
-      if (p.mr.state === 'inactive') { res(); return; }
-      p.mr.addEventListener('stop', () => res(), { once: true });
-      p.mr.stop();
-    })));
-    await sleep(50); // el último dataavailable llega justo antes de stop
-    const saved = [];
-    const errs = [];
-    for (const p of r.parts) {
-      if (p.mem) { download(new Blob(p.mem, { type: 'video/webm' }), p.name); errs.push(`${p.name} se descargó (FRAP no estaba)`); continue; }
-      await p.chain;
-      try { await ask('vclose', { name: p.name }); } catch (e) { p.failed = p.failed || e; }
-      if (p.failed) errs.push(`${p.name}: ${p.failed.message}`); else saved.push(p.name);
-    }
-    setMsg(errs.length ? `⚠ ${errs.join(' · ')}` : `💾 Video guardado (${dur}): ${saved.join(', ')}`, errs.length ? 'err' : 'ok');
-    sendState();
-  }
-  function renderRecTime() { const t = $('#rec-time'); if (t) t.textContent = fmtTime(elapsed()); }
-  window.addEventListener('beforeunload', (e) => { if (rec || (editing && editing.undo.length)) { e.preventDefault(); e.returnValue = ''; } });
-  window.addEventListener('pagehide', () => { tell('closed', {}); });
-
   // ---------- controles ----------
+  const elapsed = () => (st.rec ? (st.rec.paused || !recBase ? st.rec.elapsed || 0 : recBase.elapsed + (Date.now() - recBase.at)) : 0);
+  setInterval(() => { const t = $('#rec-time'); if (t) t.textContent = fmtTime(elapsed()); }, 500);
   function renderCtl() {
     const box = $('#ctl');
     if (!box || editing) return;
-    const sel = h('select', { title: 'Qué pantalla capturar y grabar', onchange: (e) => setTarget(e.target.value), disabled: !!rec },
+    const screens = st.screens;
+    const rec = st.rec;
+    const sel = h('select', { title: 'Qué pantalla capturar y grabar', onchange: (e) => cmd('target', { target: e.target.value }), disabled: !!rec },
       h('option', { value: 'all' }, screens.length > 1 ? `Todas (${screens.length}) a la vez` : 'La pantalla conectada'),
-      screens.length > 1 ? screens.map((s) => h('option', { value: s.id }, screenName(s))) : null);
-    sel.value = target;
-    const chips = screens.map((s) => h('span.screen', { title: s.label || '' }, `🖥 ${screenName(s)}`, rec ? null : h('button', { title: 'Desconectar esta pantalla', onclick: () => disconnect(s) }, '✕')));
+      screens.length > 1 ? screens.map((s) => h('option', { value: s.id }, s.name)) : null);
+    sel.value = st.target;
+    const chips = screens.map((s) => h('span.screen', { title: s.label || '' }, `🖥 ${s.name}`, rec ? null : h('button', { title: 'Desconectar esta pantalla', onclick: () => cmd('disconnect', { id: s.id }) }, '✕')));
     const big = rec
       ? h(`div.rec${rec.paused ? '.paused' : ''}`,
-        h('span.dot'), h('span#rec-time.time', fmtTime(elapsed())), h('span.hint', rec.paused ? 'En pausa' : `Grabando ${rec.parts.length > 1 ? `${rec.parts.length} pantallas` : screenName(rec.parts[0].screen)}`),
+        h('span.dot'), h('span#rec-time.time', fmtTime(elapsed())), h('span.hint', rec.paused ? 'En pausa' : `Grabando ${rec.label || ''}`),
         h('span.grow'),
-        rec.paused ? h('button.primary', { onclick: resumeVideo, title: 'Seguir grabando' }, '▶ Continuar') : h('button', { onclick: pauseVideo, title: 'Pausar la grabación' }, '⏸ Pausar'),
-        h('button.danger', { onclick: stopVideo, title: 'Terminar y guardar el video' }, '⏹ Detener'))
+        rec.paused ? h('button.primary', { onclick: () => cmd('resume'), title: 'Seguir grabando' }, '▶ Continuar') : h('button', { onclick: () => cmd('pause'), title: 'Pausar la grabación' }, '⏸ Pausar'),
+        h('button.danger', { onclick: () => cmd('stop'), title: 'Terminar y guardar el video' }, '⏹ Detener'))
       : h('div.big',
-        h('button', { onclick: photo, title: 'Foto de la pantalla: luego eliges la región, recortas y pintas encima' }, h('span', '📷'), 'Foto'),
-        h('button', { onclick: startVideo, title: 'Grabar la pantalla (WebM)' }, h('span', '🎥'), 'Video'));
+        h('button', { onclick: () => cmd('photo'), title: 'Foto de la pantalla: luego eliges la región, recortas y pintas encima' }, h('span', '📷'), 'Foto'),
+        h('button', { onclick: () => cmd('video'), title: 'Grabar la pantalla (WebM)' }, h('span', '🎥'), 'Video'));
     box.replaceChildren(...[
-      h('div.head', h('b', '📸 Captura'), h('span.grow'), frap() ? null : h('span.hint', 'FRAP cerrado: se descarga')),
+      h('div.head', h('b', '📸 Captura'), h('span.grow'), frap() ? null : h('span.hint', 'FRAP cerrado')),
       h('div.screens', chips.length ? chips : h('span.hint', 'Ninguna pantalla conectada.'),
-        rec ? null : h('button', { onclick: () => connect(), title: 'Elegir otra pantalla en el diálogo del sistema' }, '＋ Conectar pantalla')),
+        rec ? null : h('button', { onclick: () => cmd('connect'), title: 'Elegir otra pantalla en el diálogo del sistema' }, '＋ Conectar pantalla')),
       screens.length > 1 ? h('div.row', h('span.hint', 'Capturar:'), sel) : null,
       big,
       h(`div.msg${status.cls ? `.${status.cls}` : ''}`, status.text),
-      screens.length ? null : h('div.hint', 'La primera vez se abre el diálogo del sistema para elegir la pantalla; queda conectada mientras esta ventana esté abierta (para varias pantallas: ＋ Conectar pantalla otra vez).'),
+      h('div.hint', screens.length
+        ? 'Las pantallas quedan conectadas en FRAP: puedes cerrar esta ventana sin perderlas (hasta recargar FRAP). Si cierras la ventana mientras grabas, el video sigue grabando: detenlo desde la pestaña Captura.'
+        : 'La primera vez el sistema pregunta qué pantalla compartir; queda conectada en FRAP aunque cierres esta ventana (para varias pantallas: ＋ Conectar pantalla otra vez).'),
     ].filter(Boolean)); // replaceChildren convierte null en el texto «null»
   }
+  window.addEventListener('beforeunload', (e) => { if (editing && editing.undo.length) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', () => { tell('closed', {}); });
 
   renderCtl();
   tell('hello', {});
-  sendState();
-  setInterval(sendState, 5000); // si FRAP se recargó, así vuelve a saber de esta ventana
+  setInterval(() => tell('hello', {}), 5000); // si FRAP se recargó, así vuelve a saber de esta ventana
 })();

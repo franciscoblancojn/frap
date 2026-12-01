@@ -10560,14 +10560,17 @@
   }
   // ======================================================================
   // Captura (pestaña del panel derecho): fotos y videos de la pantalla en local/capturas/
-  // La captura la hace la ventana emergente src/capture.html (getDisplayMedia: en Wayland es la única vía); le pasa
-  // aquí lo que guarda (postMessage) y esto lo sube al bridge por trozos (capture.write).
+  // Las pantallas (getDisplayMedia: en Wayland es la única vía) y la grabación viven AQUÍ, en FRAP: así cerrar la
+  // ventana de Captura (src/capture.html) no las desconecta ni corta un video. Esa ventana es el control remoto y el
+  // editor de fotos: manda acciones (postMessage, type 'cmd') y recibe el estado (cap-state) y las fotos (cap-cmd edit).
+  // Lo que se guarda se sube al bridge por trozos (capture.write).
   // ======================================================================
   let capInfo = null; // capture.list
   let capWin = null; // la ventana de Captura
-  let capState = null; // lo que contó la ventana: {screens, target, mode, rec}
+  let capWinMode = null; // 'ctl' | 'editor' (lo cuenta la ventana)
   let capOpenId = null; // la captura abierta (detalle) en la lista
-  const CAP_FEATURES = 'popup,width=460,height=400';
+  const cap = { screens: [], target: 'all', rec: null, msg: null, n: 1 }; // pantallas conectadas y grabación
+  const CAP_FEATURES = 'popup,width=460,height=420';
   async function loadCaptures() {
     try { capInfo = await Bridge.call('capture.list', {}); } catch (e) { capInfo = { error: e.message, items: [] }; }
     renderCapture();
@@ -10575,7 +10578,7 @@
   function renderCapture() { if (state.ui.rtab === 'capture' && !state.ui.hideRight) renderRight(); }
   Bridge.on('captures', () => loadCaptures());
   const capAlive = () => !!(capWin && !capWin.closed);
-  /** Abre (o trae al frente) la ventana de Captura. Si ya estaba abierta, la reutiliza: sus pantallas siguen conectadas. */
+  /** Abre (o trae al frente) la ventana de Captura. Si ya estaba abierta, la reutiliza. */
   function capOpen() {
     const url = new URL('capture.html', location.href).href;
     let w = capAlive() ? capWin : null;
@@ -10591,11 +10594,180 @@
     renderCapture();
     return w;
   }
-  function capCmd(cmd, extra) {
-    if (!capAlive()) { toast('Abre la ventana de Captura (📸 Tomar captura)', 'err'); return; }
-    capWin.postMessage({ frap: 'cap-cmd', cmd, ...(extra || {}) }, '*');
-    if (cmd === 'photo') { try { capWin.focus(); } catch (_) { /* */ } }
+  const capScreenSize = (s) => ({ w: s.video.videoWidth || (s.track.getSettings().width | 0), h: s.video.videoHeight || (s.track.getSettings().height | 0) });
+  const capScreenName = (s) => { const z = capScreenSize(s); return `Pantalla ${s.n}${z.w ? ` (${z.w}×${z.h})` : ''}`; };
+  const capElapsed = () => { const r = cap.rec; return r ? (r.paused ? r.pausedAt : Date.now()) - r.start - r.pausedMs : 0; };
+  function capSay(text, cls) { cap.msg = text ? { text, cls: cls || '', at: Date.now() } : null; capPush(); }
+  /** Estado a la ventana de Captura y al módulo. */
+  function capPush(render = true) {
+    if (capAlive()) {
+      try {
+        capWin.postMessage({
+          frap: 'cap-state',
+          screens: cap.screens.map((s) => ({ id: s.id, name: capScreenName(s), label: s.label })),
+          target: cap.target,
+          rec: cap.rec ? { paused: cap.rec.paused, elapsed: capElapsed(), label: cap.rec.parts.length > 1 ? `${cap.rec.parts.length} pantallas` : capScreenName(cap.rec.parts[0].screen) } : null,
+          msg: cap.msg,
+        }, '*');
+      } catch (_) { /* se cerró */ }
+    }
+    if (render) renderCapture();
   }
+  function capWaitFrame(s) {
+    if (s.video.readyState >= 2 && s.video.videoWidth) return Promise.resolve();
+    return new Promise((res) => {
+      const done = () => { s.video.removeEventListener('loadeddata', done); res(); };
+      s.video.addEventListener('loadeddata', done);
+      setTimeout(done, 3000);
+    });
+  }
+  /** Conecta una pantalla (diálogo del sistema). Queda conectada hasta recargar FRAP o dejar de compartir. */
+  async function capConnect() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { capSay('Este navegador no permite capturar la pantalla.', 'err'); return null; }
+    capSay('Elige la pantalla en el diálogo del sistema…');
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: 'monitor', frameRate: { ideal: 30, max: 30 }, cursor: 'always' },
+        audio: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'include',
+      });
+    } catch (e) {
+      capSay(e && e.name === 'NotAllowedError' ? 'Cancelado: no se conectó ninguna pantalla.' : `No se pudo conectar: ${e.message || e}`, 'err');
+      return null;
+    }
+    const track = stream.getVideoTracks()[0];
+    const video = h('video', { muted: true, playsInline: true });
+    video.muted = true;
+    video.srcObject = stream;
+    const s = { id: `s${Date.now().toString(36)}${cap.n}`, n: cap.n++, stream, track, video, label: track.label || '' };
+    cap.screens.push(s);
+    track.addEventListener('ended', () => { // dejó de compartir (indicador del sistema)
+      cap.screens = cap.screens.filter((x) => x !== s);
+      if (cap.target === s.id) cap.target = 'all';
+      if (cap.rec) cap.rec.parts.filter((p) => p.screen === s && p.mr.state !== 'inactive').forEach((p) => p.mr.stop());
+      capSay(`${capScreenName(s)} se desconectó.`);
+    });
+    try { await video.play(); } catch (_) { /* se dibuja igual al tener datos */ }
+    await capWaitFrame(s);
+    capSay(`${capScreenName(s)} conectada.`, 'ok');
+    return s;
+  }
+  function capDisconnect(id) {
+    const s = cap.screens.find((x) => x.id === id);
+    if (!s || cap.rec) return;
+    s.stream.getTracks().forEach((t) => t.stop());
+    cap.screens = cap.screens.filter((x) => x !== s);
+    if (cap.target === id) cap.target = 'all';
+    capSay(`${capScreenName(s)} desconectada.`);
+  }
+  const capChosen = () => (cap.target === 'all' ? cap.screens.slice() : cap.screens.filter((s) => s.id === cap.target));
+  async function capNeed() {
+    if (!cap.screens.length && !(await capConnect())) return [];
+    return capChosen();
+  }
+  /** Manda una imagen al editor de la ventana de Captura (la abre si hace falta y espera a que cargue). */
+  function capToEditor(blob, name) {
+    const fresh = !capAlive();
+    if (!capOpen()) return;
+    const send = () => { try { capWin.postMessage({ frap: 'cap-cmd', cmd: 'edit', blob, name: name || null }, '*'); capWin.focus(); } catch (_) { /* */ } };
+    if (!fresh) { send(); return; }
+    capWinMode = null;
+    const t0 = Date.now();
+    const iv = setInterval(() => { if (capWinMode || Date.now() - t0 > 8000) { clearInterval(iv); if (capAlive()) send(); } }, 150);
+  }
+  /** 📷 Foto: el cuadro actual de las pantallas elegidas (varias: una al lado de la otra) → editor. */
+  async function capPhoto() {
+    if (cap.rec) { capSay('Detén el video antes de tomar una foto.', 'err'); return; }
+    const list = await capNeed();
+    if (!list.length) return;
+    for (const s of list) { if (s.video.paused) { try { await s.video.play(); } catch (_) { /* */ } } await capWaitFrame(s); }
+    const sizes = list.map(capScreenSize);
+    const W = sizes.reduce((a, z) => a + z.w, 0);
+    const H = Math.max(...sizes.map((z) => z.h));
+    if (!W || !H) { capSay('La pantalla aún no envía imagen: inténtalo de nuevo.', 'err'); return; }
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+    let off = 0;
+    list.forEach((s, i) => { x.drawImage(s.video, off, 0, sizes[i].w, sizes[i].h); off += sizes[i].w; });
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+    if (!blob) { capSay('No se pudo crear la imagen.', 'err'); return; }
+    capSay('');
+    capToEditor(blob, null);
+  }
+  /** 🎥 Video: un MediaRecorder por pantalla elegida; los trozos se suben mientras graba (no se acumula en memoria). */
+  async function capVideo() {
+    if (cap.rec) return;
+    if (!window.MediaRecorder) { capSay('Este navegador no puede grabar video.', 'err'); return; }
+    if (!Bridge.ready) { capSay('Bridge desconectado: no se puede guardar el video.', 'err'); return; }
+    const list = await capNeed();
+    if (!list.length) return;
+    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    const st = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}-${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}`;
+    const parts = [];
+    try {
+      for (const s of list) {
+        const want = `video-${st}${list.length > 1 || cap.screens.length > 1 ? `-pantalla${s.n}` : ''}.webm`;
+        const part = { screen: s, name: await capUpload(want, new Blob([]), { create: true }), chain: Promise.resolve(), failed: null };
+        part.mr = new MediaRecorder(s.stream, { mimeType: mime, videoBitsPerSecond: 4000000 });
+        part.mr.addEventListener('dataavailable', (e) => {
+          if (!e.data || !e.data.size) return;
+          part.chain = part.chain.then(() => capUpload(part.name, e.data, {})).catch((err) => { part.failed = err; });
+        });
+        parts.push(part);
+      }
+    } catch (e) { capSay(`No se pudo empezar a grabar: ${e.message}`, 'err'); return; }
+    cap.rec = { parts, start: Date.now(), paused: false, pausedAt: 0, pausedMs: 0 };
+    parts.forEach((p) => p.mr.start(2000));
+    cap.rec.tick = setInterval(() => { // cada segundo: solo el tiempo (repintar la pestaña recargaría las miniaturas)
+      capPush(false);
+      const b = $('#rbody .cap-rec b');
+      if (b) b.textContent = fmtCountdown(capElapsed() / 1000);
+    }, 1000);
+    capSay('');
+  }
+  function capPause() {
+    const r = cap.rec;
+    if (!r || r.paused) return;
+    r.parts.forEach((p) => { if (p.mr.state === 'recording') p.mr.pause(); });
+    r.paused = true; r.pausedAt = Date.now();
+    capPush();
+  }
+  function capResume() {
+    const r = cap.rec;
+    if (!r || !r.paused) return;
+    r.parts.forEach((p) => { if (p.mr.state === 'paused') p.mr.resume(); });
+    r.pausedMs += Date.now() - r.pausedAt;
+    r.paused = false;
+    capPush();
+  }
+  async function capStop() {
+    const r = cap.rec;
+    if (!r) return;
+    const dur = fmtCountdown(capElapsed() / 1000);
+    cap.rec = null;
+    clearInterval(r.tick);
+    capSay('Guardando el video…');
+    await Promise.all(r.parts.map((p) => new Promise((res) => {
+      if (p.mr.state === 'inactive') { res(); return; }
+      p.mr.addEventListener('stop', () => res(), { once: true });
+      p.mr.stop();
+    })));
+    await new Promise((res) => setTimeout(res, 50)); // el último dataavailable llega justo antes de stop
+    const saved = [];
+    const errs = [];
+    for (const p of r.parts) {
+      await p.chain;
+      try { await capUpload(p.name, new Blob([]), { last: true }); } catch (e) { p.failed = p.failed || e; }
+      if (p.failed) errs.push(`${p.name}: ${p.failed.message}`); else saved.push(p.name);
+    }
+    capSay(errs.length ? `⚠ ${errs.join(' · ')}` : `💾 Video guardado (${dur}): ${saved.join(', ')}`, errs.length ? 'err' : 'ok');
+    if (saved.length) toast(`🎥 Video guardado: ${saved.join(', ')}`, 'ok');
+  }
+  window.addEventListener('beforeunload', (e) => { if (cap.rec) { e.preventDefault(); e.returnValue = ''; } }); // recargar corta la grabación
   /** Un Blob a base64 (por partes: String.fromCharCode con arrays enormes revienta la pila). */
   async function blobB64(blob) {
     const u8 = new Uint8Array(await blob.arrayBuffer());
@@ -10619,6 +10791,7 @@
     }
     return n;
   }
+  const CAP_CMDS = { connect: () => capConnect(), photo: () => capPhoto(), video: () => capVideo(), pause: capPause, resume: capResume, stop: () => capStop() };
   window.addEventListener('message', async (e) => {
     const d = e.data;
     if (!d || d.frap !== 'cap' || !e.source) return;
@@ -10627,29 +10800,25 @@
     if (!mine) return;
     capWin = e.source;
     const reply = (ok, data) => { try { e.source.postMessage({ frap: 'cap-re', re: d.id, ok, ...(ok ? { data } : { error: data }) }, '*'); } catch (_) { /* se cerró */ } };
-    if (d.type === 'hello' || d.type === 'state') {
-      const was = JSON.stringify(capState);
-      capState = d.type === 'state' ? { screens: d.screens || [], target: d.target || 'all', mode: d.mode, rec: d.rec } : capState || { screens: [], target: 'all' };
-      if (was !== JSON.stringify(capState)) renderCapture();
+    if (d.type === 'hello') { if (!capWinMode) capWinMode = 'ctl'; capPush(); return; }
+    if (d.type === 'state') { if (capWinMode !== d.mode) { capWinMode = d.mode; renderCapture(); } return; }
+    if (d.type === 'closed') { capWin = null; capWinMode = null; renderCapture(); return; }
+    if (d.type === 'cmd') {
+      if (d.cmd === 'target') { cap.target = d.target === 'all' || cap.screens.some((s) => s.id === d.target) ? d.target : 'all'; capPush(); }
+      else if (d.cmd === 'disconnect') capDisconnect(d.id);
+      else if (CAP_CMDS[d.cmd]) CAP_CMDS[d.cmd]();
       return;
     }
-    if (d.type === 'closed') { capState = null; capWin = null; renderCapture(); return; }
-    if (!Bridge.ready) { reply(false, 'Bridge desconectado'); return; }
-    try {
-      if (d.type === 'save') { // foto
+    if (d.type === 'save') { // foto del editor
+      if (!Bridge.ready) { reply(false, 'Bridge desconectado'); return; }
+      try {
         const name = await capUpload(d.name, d.blob, { create: true, last: true });
         reply(true, { name });
         toast(`📸 Captura guardada: ${name}`, 'ok');
-      } else if (d.type === 'vopen') reply(true, { name: await capUpload(d.name, new Blob([]), { create: true }) });
-      else if (d.type === 'vchunk') { await capUpload(d.name, d.blob, {}); reply(true, {}); }
-      else if (d.type === 'vclose') {
-        await capUpload(d.name, new Blob([]), { last: true });
-        reply(true, {});
-        toast(`🎥 Video guardado: ${d.name}`, 'ok');
-      } else reply(false, 'Acción desconocida');
-    } catch (err) { reply(false, err.message); }
+      } catch (err) { reply(false, err.message); }
+    }
   });
-  setInterval(() => { if (capState && !capAlive() && capWin) { capState = null; capWin = null; renderCapture(); } }, 2000);
+  setInterval(() => { if (capWin && !capAlive()) { capWin = null; capWinMode = null; renderCapture(); } }, 2000);
   const capUrl = (it) => `file://${it.path.split('/').map(encodeURIComponent).join('/')}`;
   // Si el navegador no puede leer el archivo por file:// (p. ej. Chromium de snap fuera de $HOME), la foto se pide al bridge
   const capBlobUrls = new Map(); // `${name}|${mtime}` → blob: URL
@@ -10687,13 +10856,7 @@
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       blob = new Blob([u8], { type: 'image/png' });
     } catch (e) { toast(e.message, 'err'); return; }
-    const fresh = !capAlive();
-    if (!capOpen()) return;
-    // recién abierta: espera a que cargue (su «hello») antes de mandarle la imagen
-    const send = () => capWin.postMessage({ frap: 'cap-cmd', cmd: 'edit', blob, name: it.name }, '*');
-    if (!fresh) { send(); return; }
-    const t0 = Date.now();
-    const iv = setInterval(() => { if (capState || Date.now() - t0 > 8000) { clearInterval(iv); if (capAlive()) send(); } }, 150);
+    capToEditor(blob, it.name);
   }
   async function capDelete(it) {
     if (!(await confirmBox(`¿Borrar ${it.name}?`, 'Se borra de local/capturas (no va a la papelera).'))) return;
@@ -10711,6 +10874,7 @@
       { label: '↗ Abrir', action: () => window.open(capUrl(it), '_blank') },
       it.kind === 'foto' && { label: '📋 Copiar imagen', action: () => capCopy(it) },
       it.kind === 'foto' && { label: '✏ Editar (recortar, pintar)', action: () => capEdit(it) },
+      { label: '📎 Copiar ruta', action: () => { copyText(it.path); toast('Ruta copiada', 'ok'); } },
       { label: '✎ Renombrar', action: () => capRename(it) },
       { label: '📂 Mostrar en la carpeta', action: () => Bridge.call('open.folder', { path: it.path }).catch((e) => toast(e.message, 'err')) },
       { label: '🗑 Borrar', danger: true, action: () => capDelete(it) },
@@ -10718,28 +10882,33 @@
   }
   function renderCaptureTab() {
     const open = capAlive();
-    const st = open ? capState : null;
-    const head = section('📸 Captura', h('button.mini.primary', { title: open ? 'Traer al frente la ventana de Captura' : 'Abrir la ventana de Captura (foto o video)', onclick: () => capOpen() }, '📸 Tomar captura'));
+    const screens = cap.screens;
+    const rec = cap.rec;
+    // sin pantallas: primero el diálogo del sistema (la llamada sale en este mismo clic) y a la vez la ventana
+    const take = () => { if (!screens.length) capConnect(); capOpen(); };
+    const head = section('📸 Captura', h('button.mini.primary', { title: open ? 'Traer al frente la ventana de Captura' : 'Abrir la ventana de Captura (foto o video)', onclick: take }, '📸 Tomar captura'));
     const out = [head];
-    if (st) {
-      const screens = st.screens || [];
-      const rec = st.rec;
-      const sel = h('select.cap-target', { title: 'Pantalla para capturar y grabar', disabled: !!rec, onchange: (e) => capCmd('target', { target: e.target.value }) },
+    if (screens.length || rec) {
+      const sel = h('select.cap-target', { title: 'Pantalla para capturar y grabar', disabled: !!rec, onchange: (e) => { cap.target = e.target.value; capPush(); } },
         h('option', { value: 'all' }, screens.length > 1 ? `🖥 Todas (${screens.length}) a la vez` : '🖥 La pantalla conectada'),
-        screens.length > 1 ? screens.map((s) => h('option', { value: s.id }, `🖥 ${s.name}`)) : null);
-      sel.value = st.target || 'all';
+        screens.length > 1 ? screens.map((s) => h('option', { value: s.id }, `🖥 ${capScreenName(s)}`)) : null);
+      sel.value = cap.target;
       out.push(h('div.cap-live',
-        h('div.cap-row', h('span.cap-dot'), h('span.grow', screens.length ? `Ventana abierta · ${screens.length} pantalla${screens.length === 1 ? '' : 's'} conectada${screens.length === 1 ? '' : 's'}` : 'Ventana abierta · sin pantallas conectadas (se conecta al tomar la primera)')),
+        h('div.cap-row', h('span.cap-dot'), h('span.grow', `${screens.length} pantalla${screens.length === 1 ? '' : 's'} conectada${screens.length === 1 ? '' : 's'}${open ? ' · ventana abierta' : ''}`),
+          rec ? null : h('button.mini', { title: 'Conectar otra pantalla (diálogo del sistema)', onclick: () => capConnect() }, '＋ Conectar')),
+        h('div.cap-screens', screens.map((s) => h('span.cap-chip', { title: s.label || '' }, capScreenName(s), rec ? null : h('button.icon.mini', { title: 'Desconectar', onclick: () => capDisconnect(s.id) }, '✕')))),
         screens.length > 1 ? h('label.cap-row', h('span', 'Pantalla:'), sel) : null,
         rec
-          ? h(`div.cap-row.cap-rec${rec.paused ? '.paused' : ''}`, h('span.cap-recdot'), h('b', fmtCountdown(Math.round((rec.elapsed || 0) / 1000))), h('span.grow', rec.paused ? 'En pausa' : 'Grabando'),
-            rec.paused ? h('button.mini.primary', { onclick: () => capCmd('resume') }, '▶ Continuar') : h('button.mini', { onclick: () => capCmd('pause') }, '⏸ Pausar'),
-            h('button.mini.danger', { onclick: () => capCmd('stop') }, '⏹ Detener'))
-          : st.mode === 'editor' ? h('div.cap-row.muted', '✏ Editando una foto en la ventana de Captura')
-            : h('div.cap-row', h('button.mini', { disabled: !screens.length, title: screens.length ? 'Foto de la pantalla elegida (se abre el editor)' : 'Primero conecta una pantalla en la ventana', onclick: () => capCmd('photo') }, '📷 Foto'),
-              h('button.mini', { disabled: !screens.length, title: screens.length ? 'Grabar la pantalla elegida' : 'Primero conecta una pantalla en la ventana', onclick: () => capCmd('video') }, '🎥 Video'))));
+          ? h(`div.cap-row.cap-rec${rec.paused ? '.paused' : ''}`, h('span.cap-recdot'), h('b', fmtCountdown(capElapsed() / 1000)), h('span.grow', rec.paused ? 'En pausa' : 'Grabando'),
+            rec.paused ? h('button.mini.primary', { onclick: capResume }, '▶ Continuar') : h('button.mini', { onclick: capPause }, '⏸ Pausar'),
+            h('button.mini.danger', { onclick: () => capStop() }, '⏹ Detener'))
+          : capWinMode === 'editor' && open ? h('div.cap-row.muted', '✏ Editando una foto en la ventana de Captura')
+            : h('div.cap-row', h('button.mini', { title: 'Foto de la pantalla elegida (se abre el editor)', onclick: () => { capOpen(); capPhoto(); } }, '📷 Foto'),
+              h('button.mini', { title: 'Grabar la pantalla elegida', onclick: () => capVideo() }, '🎥 Video')),
+        cap.msg && cap.msg.text && Date.now() - cap.msg.at < 60000 ? h(`div.cap-msg${cap.msg.cls ? `.${cap.msg.cls}` : ''}`, cap.msg.text) : null));
     } else {
-      out.push(h('div.cap-hint', '«📸 Tomar captura» abre una ventana con 📷 Foto (eliges la región, recortas, acercas y pintas con el lápiz) y 🎥 Video (pausar, continuar y detener). La primera vez el sistema pregunta qué pantalla compartir; con varias pantallas puedes conectarlas todas y elegir aquí cuál grabar.'));
+      out.push(h('div.cap-hint', '«📸 Tomar captura» abre una ventana con 📷 Foto (eliges la región, recortas, acercas y pintas con el lápiz) y 🎥 Video (pausar, continuar y detener). La primera vez el sistema pregunta qué pantalla compartir; queda conectada en FRAP (aunque cierres la ventana) hasta recargar la página. Con varias pantallas, conéctalas todas y elige aquí cuál capturar.'));
+      if (cap.msg && cap.msg.text && Date.now() - cap.msg.at < 60000) out.push(h(`div.cap-msg${cap.msg.cls ? `.${cap.msg.cls}` : ''}`, cap.msg.text));
     }
     if (!capInfo) { if (Bridge.ready) loadCaptures(); out.push(h('div.empty-list', Bridge.ready ? 'Cargando…' : 'Bridge desconectado.')); return out; }
     if (capInfo.error) { out.push(h('div.empty-list', capInfo.error)); return out; }
@@ -10768,6 +10937,7 @@
       h('div.cap-acts',
         it.kind === 'foto' ? h('button.mini', { onclick: (e) => { e.stopPropagation(); capEdit(it); } }, '✏ Editar') : null,
         h('button.mini', { onclick: (e) => { e.stopPropagation(); window.open(capUrl(it), '_blank'); } }, '↗ Abrir'),
+        h('button.mini', { title: it.path, onclick: (e) => { e.stopPropagation(); copyText(it.path); toast('Ruta copiada', 'ok'); } }, '📎 Copiar ruta'),
         h('button.mini', { onclick: (e) => { e.stopPropagation(); capRename(it); } }, '✎ Renombrar'),
         h('span.grow'),
         h('button.mini.danger', { onclick: (e) => { e.stopPropagation(); capDelete(it); } }, '🗑 Borrar'))) : null);

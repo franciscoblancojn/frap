@@ -21,6 +21,7 @@
 - [x] Notas: cada sección guardada por la IA lleva el ícono y el nombre de su sesión (`frap-team sesion`); la skill frap-notes se actualiza sola al arrancar el bridge
 - [x] 📱 El celular ve todas las carpetas, crea sesiones de IA (＋, elige el agente) y cierra solo las que creó él
 - [x] 📱 Pantalla completa opcional (ajuste en Móvil, desactivado por defecto) e instalable como app («Agregar a pantalla de inicio»)
+- [x] 🔌 Plugin frap-wordpress: «Descargar kit» por token (zip con .env, CLI wp.js, AGENTS.md/CLAUDE.md, skill, api.json y README) para usar el sitio desde cualquier IA sin FRAP; con token al crearlo o «con token nuevo»
 - [x] 🔌 Plugin frap-wordpress: permisos por grupos de campos al editar productos y variaciones (precios, inventario, descripciones, imágenes…; 403 si toca otro campo); `frap-wp info` los muestra
 - [x] 📸 Módulo «Captura» (panel derecho): ventana con 📷 Foto (región, recortar, zoom, lápiz, deshacer, copiar, guardar) y 🎥 Video WebM (pausar/continuar/detener); pantallas conectadas una vez (Wayland: diálogo de GNOME), varias a la vez y selector en el módulo; guardadas en local/capturas con miniaturas
 - [x] ✉ Mensajes: el «Crear PR» importado de un enlace `pull/new/…` toma el «Texto sugerido para el PR» que la IA escribió en pantalla (antes solo «Crear el pull request de…»)
