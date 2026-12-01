@@ -401,6 +401,10 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 | `ssh.installSkill` | `{tools}` | escribe la skill `frap-ssh` en `~/.claude/skills` y `~/.codex/skills` |
 | `voice.status` | — | `{ready, bin, model, dir, install}` (install = comando para instalar whisper.cpp) |
 | `voice.transcribe` | `{audio, lang?}` | `{text, ms}`; `audio` = WAV en base64 (máx. ~10 min), `lang` = `es`, `en`… o `auto` |
+| `tts.status` | — | `{piper, voice, ready, bin, install, piperInstall}`: `piper` = Piper y una voz instalados (`scripts/install-piper.sh` → `FRAP_HOME/piper`, voz elegida en `FRAP_HOME/piper/voz`); `ready` = está `spd-say` |
+| `tts.synth` | `{text, speed?}` | `{audio, ms}`: WAV en base64 de Piper (máx. 2000 caracteres por trozo, `speed` 0,5…2). La UI lee frase por frase y prepara la siguiente mientras suena; es la voz preferida en el PC |
+| `tts.speak` | `{text, lang?, rate?}` | lee el texto en el equipo con `spd-say -w … -- <texto>` (máx. 20 000 caracteres, `rate` −100…100); una lectura a la vez (corta la anterior). Responde al terminar: `{done, stopped}`. La UI lo usa cuando el navegador no tiene voces (Brave/Chromium en Linux) |
+| `tts.stop` | — | detiene la lectura en curso (`true`) o `false` si no había |
 | `notes.skill` | — | `{claude, codex}`: si la skill `frap-notes` está instalada |
 | `notes.installSkill` | `{tools}` | escribe la skill `frap-notes` (guardar/leer `NOTES.md`) en `~/.claude/skills` y `~/.codex/skills` |
 | `tunnel.status` | — | `{providers: {cloudflared, localhostrun, ngrok: {name, path}}, tunnels, binDir, install}` |

@@ -1042,6 +1042,37 @@ function dbNormalize(input, existing) {
 // ---------- ssh ----------
 const SSH_ENV = path.join(FRAP_HOME, 'ssh.env');
 const SSH_CLI = path.join(__dirname, 'frap-ssh.js');
+// Lectura en voz con Piper (voz neuronal local, scripts/install-piper.sh → FRAP_HOME/piper) o, si no está, spd-say.
+const PIPER_DIR = path.join(FRAP_HOME, 'piper');
+const PIPER_INSTALL = `bash ${path.resolve(__dirname, '..', 'scripts', 'install-piper.sh')}`;
+function piperBin() {
+  const p = process.env.FRAP_PIPER_BIN || path.join(PIPER_DIR, 'piper', 'piper');
+  try { fs.accessSync(p, fs.constants.X_OK); return p; } catch (_) { return null; }
+}
+/** Modelo .onnx: FRAP_PIPER_VOICE, el de FRAP_HOME/piper/voz o el primero que haya. */
+function piperVoice() {
+  if (process.env.FRAP_PIPER_VOICE) return fs.existsSync(process.env.FRAP_PIPER_VOICE) ? process.env.FRAP_PIPER_VOICE : null;
+  let want = '';
+  try { want = fs.readFileSync(path.join(PIPER_DIR, 'voz'), 'utf8').trim(); } catch (_) { /* sin preferencia */ }
+  const ok = (f) => /^[\w.-]+\.onnx$/.test(f) && fs.existsSync(path.join(PIPER_DIR, `${f}.json`));
+  if (want && ok(`${want}.onnx`)) return path.join(PIPER_DIR, `${want}.onnx`);
+  let list = [];
+  try { list = fs.readdirSync(PIPER_DIR).filter(ok).sort(); } catch (_) { /* no instalado */ }
+  return list.length ? path.join(PIPER_DIR, list[0]) : null;
+}
+// Lectura en voz con spd-say (tts.*): una a la vez.
+let ttsJob = null;
+function stopTts() {
+  const job = ttsJob;
+  if (!job) return false;
+  job.stopped = true;
+  ttsJob = null;
+  try { job.child.kill('SIGTERM'); } catch (_) { /* ya terminó */ }
+  const bin = which('spd-say'); // -w no corta la voz al matarlo: -S calla lo que se está diciendo
+  if (bin) { try { spawn(bin, ['-S'], { stdio: 'ignore' }).on('error', () => {}); } catch (_) { /* sin spd-say */ } }
+  return true;
+}
+
 // ---------- voz: transcripción local con whisper.cpp (módulo de voz del panel derecho) ----------
 // La UI graba, arma un WAV 16 kHz mono y lo manda en base64; el bridge lo escribe en un tmpdir propio (0700),
 // corre whisper.cpp y lo borra. Sin red: el binario y el modelo viven en FRAP_HOME/whisper
@@ -1781,6 +1812,62 @@ const ops = {
       });
     });
   },
+  // ----- leer en voz desde el equipo: los navegadores Chromium de Linux (Brave, Chromium) no traen voces -----
+  /** {ready, bin}: ready si está spd-say (speech-dispatcher). */
+  /** {piper, voice, ready, bin, install, piperInstall}: piper = voz neuronal lista; ready = spd-say disponible. */
+  'tts.status': () => {
+    const bin = which('spd-say');
+    const pb = piperBin();
+    const pv = pb && piperVoice();
+    return { piper: !!(pb && pv), voice: pv ? path.basename(pv, '.onnx') : null, ready: !!bin, bin, install: 'sudo apt install speech-dispatcher speech-dispatcher-espeak-ng', piperInstall: PIPER_INSTALL };
+  },
+  /** Sintetiza un trozo de texto con Piper → {audio (WAV en base64), ms}. La UI lo reproduce (y lo detiene) ella misma. */
+  'tts.synth': ({ text, speed = 1 } = {}) => {
+    const bin = piperBin();
+    const model = bin && piperVoice();
+    if (!bin || !model) throw new Error(`Falta Piper o su voz. Instálalo con: ${PIPER_INSTALL}`);
+    const t = typeof text === 'string' ? text.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    if (!t) throw new Error('Sin texto');
+    if (t.length > 2000) throw new Error('Texto demasiado largo (máximo 2000 caracteres por trozo)');
+    const sp = Math.max(0.5, Math.min(2, Number(speed) || 1));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frap-tts-'));
+    const file = path.join(dir, 'voz.wav');
+    const started = Date.now();
+    return new Promise((resolve, reject) => {
+      const child = execFile(bin, ['--model', model, '--output_file', file, '--length_scale', (1 / sp).toFixed(3)], { cwd: path.dirname(bin), timeout: 60000, maxBuffer: 1024 * 1024 }, (err, _out, stderr) => {
+        let buf = null;
+        try { buf = fs.readFileSync(file); } catch (_) { /* no generó audio */ }
+        fs.rmSync(dir, { recursive: true, force: true });
+        if (err || !buf || buf.length < 44) {
+          const msg = err && err.killed ? 'tardó demasiado' : (String(stderr).trim().split('\n').pop() || (err && err.message) || 'no generó audio');
+          reject(new Error(`Piper: ${msg}`));
+          return;
+        }
+        resolve({ audio: buf.toString('base64'), ms: Date.now() - started });
+      });
+      child.stdin.end(`${t}\n`);
+    });
+  },
+  /** Lee el texto con spd-say (una lectura a la vez: corta la anterior). Responde al terminar: {done, stopped}. */
+  'tts.speak': ({ text, lang = 'es', rate = 0 } = {}) => {
+    const bin = which('spd-say');
+    if (!bin) throw new Error('Falta speech-dispatcher (spd-say). Instálalo con: sudo apt install speech-dispatcher speech-dispatcher-espeak-ng');
+    const t = typeof text === 'string' ? text.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ' ').trim().slice(0, 20000) : '';
+    if (!t) throw new Error('Sin texto');
+    if (!/^[a-z]{2}(-[A-Za-z]{2,3})?$/.test(String(lang))) throw new Error('Idioma inválido');
+    const r = Math.max(-100, Math.min(100, Math.round(Number(rate) || 0)));
+    stopTts();
+    return new Promise((resolve) => {
+      const child = spawn(bin, ['-w', '-l', String(lang), '-r', String(r), '--', t], { stdio: 'ignore' });
+      const job = { child, stopped: false };
+      ttsJob = job;
+      const done = () => { if (ttsJob === job) ttsJob = null; resolve({ done: true, stopped: job.stopped }); };
+      child.on('exit', done);
+      child.on('error', done);
+    });
+  },
+  /** Detiene la lectura en curso. */
+  'tts.stop': () => stopTts(),
   // ----- túneles: compartir por URL pública un puerto, una IP local o un archivo/carpeta -----
   /** {providers: {cloudflared|localhostrun|ngrok: {name, path}}, tunnels: [...], binDir, install} */
   'tunnel.status': () => ({ providers: tunnels.providers(), tunnels: tunnels.list(), binDir: tunnels.BIN_DIR, install: `bash ${path.join(__dirname, '..', 'scripts', 'install-cloudflared.sh')}` }),

@@ -76,6 +76,7 @@ tests/ssh.test.js      .env, argumentos, askpass, CLI frap-ssh y sftp (con un ss
 scripts/check.js       chequeos estáticos + reglas de arriba
 scripts/install-cloudflared.sh  instala cloudflared en FRAP_HOME/bin (proveedor recomendado de los túneles)
 scripts/install-whisper.sh  instala whisper.cpp + modelo en FRAP_HOME/whisper (módulo de voz, transcripción local)
+scripts/install-piper.sh    instala Piper + una voz en español en FRAP_HOME/piper (lectura en voz de los mensajes de la IA)
 docs/                  arquitectura, protocolo y roadmap
 ```
 

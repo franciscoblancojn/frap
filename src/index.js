@@ -437,7 +437,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -4011,6 +4011,12 @@
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(bin);
   }
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
 
   function renderVoice() {
     const dock = $('#voice-dock');
@@ -6887,28 +6893,93 @@
     return out;
   }
   let speakBtn = null;
+  let speakByBridge = false; // la lectura en curso la hace el equipo (spd-say), no el navegador
+  let speakAudio = null; // lectura con Piper: {el: <audio> en curso, stop}
+  let ttsInfo = null; // tts.status (se pide una vez; se vuelve a pedir si Piper falla)
+  async function ttsStatus() {
+    if (!ttsInfo) { try { ttsInfo = await Bridge.call('tts.status'); } catch (_) { ttsInfo = { piper: false }; } }
+    return ttsInfo;
+  }
+  /**
+   * Lee con Piper (voz neuronal del equipo): el bridge sintetiza cada frase a WAV y aquí se reproduce; mientras suena
+   * una, se prepara la siguiente. Devuelve false si Piper falló antes de sonar (para usar otra voz).
+   */
+  async function speakPiper(btn, parts) {
+    let stopped = false;
+    let el = null;
+    speakAudio = { stop: () => { stopped = true; if (el) { el.pause(); el.src = ''; } } };
+    const synth = (p) => Bridge.call('tts.synth', { text: p, speed: 1.05 }).then((r) => URL.createObjectURL(new Blob([base64ToBytes(r.audio)], { type: 'audio/wav' })));
+    let next = synth(parts[0]);
+    for (let i = 0; i < parts.length; i++) {
+      let url;
+      try { url = await next; } catch (e) {
+        if (i === 0) { ttsInfo = null; if (!stopped) toast(e.message, 'err'); return stopped; }
+        break;
+      }
+      if (stopped || speakBtn !== btn) { URL.revokeObjectURL(url); return true; }
+      next = i + 1 < parts.length ? synth(parts[i + 1]) : null;
+      if (next) next.catch(() => {});
+      el = new Audio(url);
+      await new Promise((resolve) => { el.onended = resolve; el.onerror = resolve; el.onpause = resolve; el.play().catch(resolve); });
+      URL.revokeObjectURL(url);
+      if (stopped || speakBtn !== btn) return true;
+    }
+    if (speakBtn === btn) speakStop();
+    return true;
+  }
   function speakVoice() {
     const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
     const es = vs.filter((v) => /^es/i.test(v.lang));
     return es.find((v) => /es[-_]CO/i.test(v.lang)) || es.find((v) => /es[-_](MX|US|419)/i.test(v.lang)) || es.find((v) => /es[-_]ES/i.test(v.lang)) || es[0] || null;
   }
+  /**
+   * ¿El navegador tiene voces? Brave/Chromium en Linux no traen ninguna (y speak() no suena ni avisa): entonces lee el
+   * equipo con spd-say vía el bridge. Chrome trae la lista tarde: se espera un momento a voiceschanged.
+   */
+  function browserHasVoices() {
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return Promise.resolve(false);
+    if (speechSynthesis.getVoices().length) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const fin = () => { speechSynthesis.removeEventListener('voiceschanged', fin); clearTimeout(tm); resolve(speechSynthesis.getVoices().length > 0); };
+      const tm = setTimeout(fin, 800);
+      speechSynthesis.addEventListener('voiceschanged', fin);
+    });
+  }
   function speakStop() {
     if (window.speechSynthesis) speechSynthesis.cancel();
+    if (speakAudio) { speakAudio.stop(); speakAudio = null; }
+    if (speakByBridge) { speakByBridge = false; Bridge.call('tts.stop').catch(() => {}); }
     if (speakBtn) { speakBtn.textContent = '🔊'; speakBtn.classList.remove('on'); speakBtn.title = 'Leer en voz'; }
     speakBtn = null;
   }
   /** Lee el texto; el botón pasa a ⏹ (otro clic lo detiene). Si ya leía otro mensaje, se calla. */
-  function speakToggle(btn, md) {
-    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') { toast('Este navegador no puede leer en voz'); return; }
+  async function speakToggle(btn, md) {
     const was = speakBtn === btn;
     speakStop();
     if (was) return;
-    const parts = speechChunks(speechText(md));
-    if (!parts.length) return;
+    const text = speechText(md);
+    if (!text) return;
     speakBtn = btn;
     btn.textContent = '⏹'; btn.classList.add('on'); btn.title = 'Detener la lectura';
+    if ((await ttsStatus()).piper) {
+      if (speakBtn !== btn) return;
+      if (await speakPiper(btn, speechChunks(text))) return;
+      if (speakBtn !== btn) return; // Piper falló: sigue con la voz del navegador o spd-say
+    }
+    if (!(await browserHasVoices())) {
+      if (speakBtn !== btn) return; // lo detuvieron mientras esperaba las voces
+      speakByBridge = true;
+      try {
+        await Bridge.call('tts.speak', { text, lang: 'es', rate: 5 });
+      } catch (e) {
+        toast(/tts\.speak|desconocid|unknown/i.test(e.message) ? 'Reinicia el bridge para leer en voz' : e.message, 'err');
+      }
+      if (speakBtn === btn) { speakByBridge = false; speakStop(); }
+      return;
+    }
+    if (speakBtn !== btn) return;
     const voice = speakVoice();
-    parts.forEach((p, i) => {
+    speechChunks(text).forEach((p, i, parts) => {
       const u = new SpeechSynthesisUtterance(p);
       u.lang = voice ? voice.lang : 'es-ES';
       if (voice) { try { u.voice = voice; } catch (_) { /* voz no válida: la del idioma */ } }

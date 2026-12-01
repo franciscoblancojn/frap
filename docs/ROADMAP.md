@@ -33,6 +33,8 @@
 - [x] 📱 Notificaciones en el celular: sonido y vibración cuando una sesión termina o pide permiso, aviso arriba si es otra sesión (lleva a ella), «✓ terminó» / «⏳ esperando» en la lista; ajuste «Sonido de notificaciones»
 - [x] Ajustes → 📱 Móvil: «Mantener la pantalla encendida» con FRAP abierto desde el QR (Wake Lock; respaldo en Wi-Fi); también desde el ⚙ del celular
 - [x] 🔊 Leer en voz los mensajes de la IA (vista 📖 y celular), con la síntesis de voz del navegador
+- [x] 🔊 Leer en voz en PC con Brave/Chromium en Linux (no traen voces): si el navegador no tiene voces, lee el equipo con `spd-say` (ops `tts.*`)
+- [x] 🔊 Voz neuronal local con Piper (`scripts/install-piper.sh`, voz `es_MX-claude-high` por defecto): la usa la lectura en voz del PC antes que la del navegador o spd-say
 - [x] 📱 Remoto: aprobación de cada dispositivo en la laptop (modal con sus datos), guardada para siempre (quitar aprobación / bloquear); se retoma al reiniciar el bridge con el mismo QR; imágenes desde el celular
 - [x] 📱 Módulo «Remoto»: FRAP desde el celular con un QR (Wi-Fi local o túnel), clave nueva en cada encendido, apagado sin uso (5 min por defecto), conectados (sacar/bloquear) y bloqueados; página móvil con sesiones, chat de la IA (permisos, segundo plano, mensajes guardados) y Mensajes
 - [x] 📖 En la vista de lectura: barra con el estado de claude y los procesos en segundo plano (⏳/✓, resumen y «Ver salida»)

@@ -1603,6 +1603,80 @@ printf ' Hola mundo.\\n [BLANK_AUDIO]\\n Segunda línea.\\n'
   await assert.rejects(client.call('voice.transcribe', {}), /Sin audio/);
 });
 
+test('tts.*: lee con spd-say (falso), una lectura a la vez, stop y validaciones', async () => {
+  const fake = path.join(root, 'fakebin', 'spd-say');
+  const log = path.join(root, 'spd.log');
+  const st0 = await client.call('tts.status');
+  if (!st0.ready) await assert.rejects(client.call('tts.speak', { text: 'hola' }), /speech-dispatcher/);
+  // spd-say falso: anota sus argumentos (uno por línea); con -w "habla" 5 s
+  fs.writeFileSync(fake, `#!/bin/sh
+for a in "$@"; do printf '%s\\n' "$a"; done >> "${log}"
+echo --- >> "${log}"
+[ "$1" = -w ] && sleep 5
+exit 0
+`, { mode: 0o755 });
+  try {
+    assert.equal((await client.call('tts.status')).ready, true);
+    await assert.rejects(client.call('tts.speak', { text: '   ' }), /Sin texto/);
+    await assert.rejects(client.call('tts.speak', { text: 'hola', lang: 'es; rm -rf /' }), /Idioma inválido/);
+    // el texto va tras "--": aunque empiece por "-" no es una opción
+    const first = client.call('tts.speak', { text: '-x hola\u0007 mundo', lang: 'es', rate: 500 });
+    await new Promise((r) => setTimeout(r, 300));
+    // una segunda lectura corta la primera
+    const second = client.call('tts.speak', { text: 'segunda', lang: 'es' });
+    assert.deepEqual(await first, { done: true, stopped: true });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await client.call('tts.stop'), true);
+    assert.deepEqual(await second, { done: true, stopped: true });
+    assert.equal(await client.call('tts.stop'), false); // nada que detener
+    await new Promise((r) => setTimeout(r, 200));
+    const calls = fs.readFileSync(log, 'utf8').split('---\n').filter(Boolean).map((c) => c.split('\n').filter(Boolean));
+    assert.deepEqual(calls[0], ['-w', '-l', 'es', '-r', '100', '--', '-x hola  mundo']);
+    assert.ok(calls.some((c) => c.join(' ') === '-S'), 'stop calla la voz con -S');
+    assert.ok(calls.some((c) => c[c.length - 1] === 'segunda'));
+  } finally {
+    fs.rmSync(fake, { force: true });
+  }
+});
+
+test('tts.synth: voz de Piper (falso) → WAV en base64, voz elegida, validaciones y limpieza', async () => {
+  const st0 = await client.call('tts.status');
+  assert.equal(st0.piper, false);
+  assert.match(st0.piperInstall, /install-piper\.sh/);
+  await assert.rejects(client.call('tts.synth', { text: 'hola' }), /Falta Piper/);
+  const dir = path.join(root, 'cfg', 'piper');
+  fs.mkdirSync(path.join(dir, 'piper'), { recursive: true });
+  const log = path.join(root, 'piper.log');
+  // piper falso: anota argumentos, carpeta y el texto de stdin; escribe un "WAV" en --output_file
+  fs.writeFileSync(path.join(dir, 'piper', 'piper'), `#!/bin/sh
+out=""; prev=""
+for a in "$@"; do [ "$prev" = --output_file ] && out="$a"; prev="$a"; done
+{ echo "$*"; pwd; cat; } > "${log}"
+printf 'RIFF....WAVEfmt ' > "$out"; head -c 64 /dev/zero >> "$out"
+`, { mode: 0o755 });
+  for (const v of ['es_AR-daniela-high', 'es_MX-claude-high']) {
+    fs.writeFileSync(path.join(dir, `${v}.onnx`), 'x');
+    fs.writeFileSync(path.join(dir, `${v}.onnx.json`), '{}');
+  }
+  fs.writeFileSync(path.join(dir, 'es_ES-roto.onnx'), 'x'); // sin .json: no cuenta
+  assert.equal((await client.call('tts.status')).voice, 'es_AR-daniela-high'); // la primera
+  fs.writeFileSync(path.join(dir, 'voz'), 'es_MX-claude-high\n');
+  const st = await client.call('tts.status');
+  assert.equal(st.piper, true);
+  assert.equal(st.voice, 'es_MX-claude-high');
+
+  const r = await client.call('tts.synth', { text: 'Hola\n  mundo\u0007', speed: 9 });
+  assert.equal(Buffer.from(r.audio, 'base64').toString('latin1', 0, 4), 'RIFF');
+  const [args, cwd, input] = fs.readFileSync(log, 'utf8').split('\n');
+  assert.match(args, /^--model \S+es_MX-claude-high\.onnx --output_file (\S+voz\.wav) --length_scale 0\.500$/);
+  assert.equal(cwd, path.join(dir, 'piper'));
+  assert.equal(input, 'Hola mundo');
+  assert.equal(fs.existsSync(path.dirname(args.match(/--output_file (\S+)/)[1])), false); // se borra el tmp
+  await assert.rejects(client.call('tts.synth', { text: ' ' }), /Sin texto/);
+  await assert.rejects(client.call('tts.synth', { text: 'a'.repeat(2001) }), /demasiado largo/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('avisos de agentes: $FRAP_NOTIFY → evento notice, sessions.list lo incluye y session.seen lo borra', async () => {
   const s = await client.call('session.create', {
     cwd: root, cmd: ['/bin/sh', '-c', 'echo "waiting Claude espera tu respuesta" >> "$FRAP_NOTIFY"; sleep 0.3; echo done >> "$FRAP_NOTIFY"; sleep 5'],
