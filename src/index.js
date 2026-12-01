@@ -1019,7 +1019,7 @@
               decorations: { underline: true, pointerCursor: true },
               activate: (ev) => {
                 if (ev && ev.button !== 0) return;
-                openInEditor(f.path, c.line, c.col, f.dir, (t.info.meta || {}).projectId);
+                openInEditor(f.path, c.line, c.col, f.dir, (t.info.meta || {}).projectId, f.outside);
               },
               hover: () => { t.pane.title = `Clic: abrir ${label} en ${editorName()} — ${f.path}${c.line ? ':' + c.line : ''}`; },
               leave: () => { t.pane.title = ''; },
@@ -1042,10 +1042,25 @@
   const extEditorCmd = () => state.settings.extEditor || (state.settings.editor !== 'frap' && state.settings.editor) || 'code';
   const extEditorName = () => cmdName(extEditorCmd());
   /** Ruta clicada en la terminal: al editor de FRAP (por defecto) o al comando configurado en Ajustes. */
-  async function openInEditor(p, line, col, isDir, pid) {
+  async function openInEditor(p, line, col, isDir, pid, outside) {
+    if (outside && !(await allowOutside(p))) return; // fuera de las carpetas permitidas: primero se pregunta
     if ((state.settings.editor || 'frap') === 'frap' && launchOn('code')) { await openInFrap(p, line, col, isDir, pid); return; }
     if ((state.settings.editor || 'frap') === 'frap') { await openExternal(p, line, col); return; } // editor de FRAP apagado (Módulos)
     await openExternal(p, line, col, state.settings.editor);
+  }
+  /**
+   * Archivo fuera de las carpetas que FRAP puede abrir ($HOME y las permitidas): pregunta si permitir su carpeta y la
+   * agrega (fs.addRoot; se quita en «Elegir carpeta» con ✕). Las del sistema (/etc, /usr…) no se permiten. → true si ya se puede.
+   */
+  async function allowOutside(file) {
+    const dir = dirOf(file);
+    if (!(await confirmBox(`¿Permitir que FRAP abra ${dir}?`, `${basename(file)} está fuera de las carpetas que FRAP puede abrir (tu carpeta personal y las que permitiste). Si la permites, FRAP podrá leer y editar los archivos de esa carpeta; se quita en «Elegir carpeta» con ✕. Las carpetas del sistema no se permiten.`))) return false;
+    try {
+      const r = await Bridge.call('fs.addRoot', { path: dir });
+      pathCache.clear();
+      toast(r.already ? `${r.path} ya estaba permitida` : `FRAP ya puede abrir ${tilde(r.path)}`, 'ok');
+      return true;
+    } catch (e) { toast(e.message, 'err'); return false; }
   }
   async function openExternal(p, line, col, cmd = extEditorCmd()) {
     try {
@@ -5355,7 +5370,13 @@
       codeLoad(file).then(() => { const gg = state.code.groups[gi]; if (codePane === P && gg && gg.active === file) codeShowActive(gi); });
       return;
     }
-    if (f.error) { showMsg(h('p', f.error), h('p.muted.mono', tilde(file)), h('button', { onclick: async () => { f.error = null; await codeLoad(file, true); codeShowActive(gi); } }, 'Reintentar')); return; }
+    const retry = async () => { f.error = null; await codeLoad(file, true); codeShowActive(gi); };
+    if (f.error && /^Ruta fuera de/.test(f.error)) { // fuera de las carpetas permitidas: se ofrece permitir la suya
+      showMsg(h('p', 'Este archivo está fuera de las carpetas que FRAP puede abrir.'), h('p.muted.mono', tilde(file)),
+        h('button.primary', { onclick: async () => { if (await allowOutside(file)) await retry(); } }, `Permitir ${tilde(dirOf(file))}…`));
+      return;
+    }
+    if (f.error) { showMsg(h('p', f.error), h('p.muted.mono', tilde(file)), h('button', { onclick: retry }, 'Reintentar')); return; }
     if (f.dirList) {
       G.preview = h('div.code-preview.code-dirwrap', renderDirView(gi, file, f));
       G.bodyEl.append(G.preview);

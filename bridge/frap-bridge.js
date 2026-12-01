@@ -110,9 +110,29 @@ function readExtraRoots() {
   let text = '';
   try { text = fs.readFileSync(FS_ROOTS_FILE, 'utf8'); } catch (_) { /* sin archivo */ }
   for (const line of text.split(/\r?\n/)) if (line.trim() && !line.trim().startsWith('#')) add(line, 'file');
+  const ai = aiTmpRoot();
+  if (ai) add(ai, 'auto');
   return out;
 }
+/**
+ * Carpeta temporal de claude ($TMPDIR/claude-<uid>, donde las IA dejan sus scratchpads, p. ej. el cuerpo de un PR): se
+ * permite sola, pero solo si es una carpeta de verdad (no un enlace), del usuario y que nadie más puede escribir (en
+ * /tmp otro usuario podría haberla creado antes). FRAP_AI_TMP cambia la ruta ('' la apaga).
+ */
+function aiTmpRoot() {
+  const p = process.env.FRAP_AI_TMP != null ? process.env.FRAP_AI_TMP : path.join(os.tmpdir(), `claude-${process.getuid ? process.getuid() : ''}`);
+  if (!p) return null;
+  try {
+    const st = fs.lstatSync(p);
+    if (!st.isDirectory() || st.isSymbolicLink()) return null;
+    if (process.getuid && st.uid !== process.getuid()) return null;
+    if (st.mode & 0o022) return null;
+    return p;
+  } catch (_) { return null; }
+}
 let fsExtra = readExtraRoots();
+// tests: muestra las raíces que quedaron y sale (sin levantar el bridge)
+if (process.env.FRAP_PRINT_ROOTS === '1') { process.stdout.write(`${JSON.stringify(fsExtra)}\n`); process.exit(0); }
 const fsRoots = () => [FS_ROOT, ...fsExtra.map((x) => x.path)];
 const inAnyRoot = (abs, roots = fsRoots()) => roots.some((r) => abs === r || abs.startsWith(r === '/' ? '/' : r + path.sep));
 function safePath(p) {
@@ -1492,6 +1512,7 @@ const ops = {
     const r = String(p || '').replace(/\/+$/, '');
     const x = fsExtra.find((e) => e.path === r);
     if (!x) throw new Error(`No es una carpeta extra: ${r}`);
+    if (x.source === 'auto') throw new Error(`${r} es la carpeta temporal de las IA: FRAP la permite sola (FRAP_AI_TMP='' para no permitirla)`);
     if (x.source !== 'file') throw new Error(`${r} viene de FRAP_FS_EXTRA: quítala de esa variable`);
     fsExtra = fsExtra.filter((e) => e !== x);
     saveExtraRoots();
@@ -2268,7 +2289,12 @@ const ops = {
       if (typeof raw !== 'string' || !raw || raw.length > 1024) continue;
       const p = raw.startsWith('~') ? expand(raw) : path.resolve(base, raw);
       let abs;
-      try { abs = safePath(p); } catch (_) { continue; }
+      try { abs = safePath(p); } catch (_) {
+        // fuera de las carpetas permitidas: no se mira el disco. Si es una ruta absoluta a un archivo (con extensión) en
+        // una carpeta que se podría permitir, se marca `outside` para que la UI ofrezca permitirla al hacer clic
+        if (/^[/~]/.test(raw) && /\.\w{1,10}$/.test(p)) { try { checkExtraRoot(path.dirname(p)); out.push({ input: raw, path: path.resolve(p), dir: false, outside: true }); } catch (_) { /* del sistema */ } }
+        continue;
+      }
       try {
         const st = fs.statSync(abs);
         out.push({ input: raw, path: abs, dir: st.isDirectory() });

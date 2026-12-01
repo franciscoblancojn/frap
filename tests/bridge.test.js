@@ -17,6 +17,7 @@ let bridge;
 let port;
 let root;
 let client;
+let aiTmp; // carpeta temporal de las IA (FRAP_AI_TMP): permitida sola
 
 const FAKE_SSH = `#!/bin/sh
 for last; do :; done
@@ -100,6 +101,7 @@ function rpcClient(conn) {
 
 test.before(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'frap-test-'));
+  aiTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frap-aitmp-'));
   // ssh falso: muestra los argumentos y lo que responde SSH_ASKPASS (no se usa ningún servidor real)
   const fakeBin = path.join(root, 'fakebin');
   fs.mkdirSync(fakeBin);
@@ -110,7 +112,7 @@ test.before(async () => {
       ...process.env,
       FRAP_PORT: '0', FRAP_TOKEN: TOKEN, HOME: root, CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', FRAP_HOME: path.join(root, 'cfg'),
       FRAP_TEST_SFTP_SERVER: SFTP_SERVER || '', FRAP_TEST_SFTP_LOG: path.join(root, 'sftp.log'),
-      FRAP_FS_ROOT: root, FRAP_LOCAL: path.join(root, 'local'), FRAP_QUIET: '1', FRAP_KILL_GRACE_MS: '800', FRAP_AGENT_SCAN_MS: '300', FRAP_REMOTE_HOST: '127.0.0.1', FRAP_REMOTE_PORT: '0', FRAP_REMOTE_TICK_MS: '200', SHELL: '/bin/sh', PATH: `${path.join(root, 'fakebin')}${path.delimiter}${process.env.PATH}`,
+      FRAP_FS_ROOT: root, FRAP_AI_TMP: aiTmp, FRAP_LOCAL: path.join(root, 'local'), FRAP_QUIET: '1', FRAP_KILL_GRACE_MS: '800', FRAP_AGENT_SCAN_MS: '300', FRAP_REMOTE_HOST: '127.0.0.1', FRAP_REMOTE_PORT: '0', FRAP_REMOTE_TICK_MS: '200', SHELL: '/bin/sh', PATH: `${path.join(root, 'fakebin')}${path.delimiter}${process.env.PATH}`,
       GIT_AUTHOR_NAME: 'FRAP Test', GIT_AUTHOR_EMAIL: 'test@frap.local', GIT_COMMITTER_NAME: 'FRAP Test', GIT_COMMITTER_EMAIL: 'test@frap.local',
     },
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
@@ -130,6 +132,7 @@ test.after(async () => {
   } catch (_) { /* nada */ }
   if (bridge) bridge.kill('SIGTERM');
   fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(aiTmp, { recursive: true, force: true });
 });
 
 test('rechaza token inválido', async () => {
@@ -966,11 +969,15 @@ test('fs.addRoot / removeRoot: carpetas extra permitidas (p. ej. /var/www), nunc
     await assert.rejects(client.call('fs.addRoot', { path: bad }), /No se permite|absoluta/, bad);
   }
   await assert.rejects(client.call('fs.addRoot', { path: path.join(extra, 'no-existe') }), /No existe/);
+  // paths.check: una ruta absoluta fuera se marca `outside` (sin mirar el disco) para ofrecer permitirla; del sistema, nada
+  const pc = await client.call('paths.check', { cwd: root, paths: [f, '/etc/nginx/nginx.conf', path.join(extra, 'sitio')] });
+  assert.deepEqual(pc, [{ input: f, path: f, dir: false, outside: true }]);
   // permitir: ya se puede leer, escribir y listar; la carpeta extra es una raíz (sin parent, no se mueve ni se borra)
   const r = await client.call('fs.addRoot', { path: `${extra}/` });
   assert.equal(r.path, extra);
   assert.ok(r.roots.includes(extra));
   assert.equal((await client.call('fs.read', { path: f })).content, '<?php echo 1;');
+  assert.deepEqual(await client.call('paths.check', { cwd: root, paths: [f] }), [{ input: f, path: f, dir: false }]);
   await client.call('fs.write', { path: path.join(extra, 'sitio', 'nuevo.txt'), content: 'x' });
   const ls = await client.call('fs.list', { path: extra });
   assert.equal(ls.parent, null);
@@ -981,7 +988,7 @@ test('fs.addRoot / removeRoot: carpetas extra permitidas (p. ej. /var/www), nunc
   // fuera de la carpeta extra sigue prohibido (también subiendo con ..)
   await assert.rejects(client.call('fs.read', { path: `${extra}/../../etc/hostname` }), /fuera/);
   const roots = await client.call('fs.roots');
-  assert.deepEqual(roots.extra.map((x) => [x.path, x.source, x.exists]), [[extra, 'file', true]]);
+  assert.deepEqual(roots.extra.map((x) => [x.path, x.source, x.exists]), [[extra, 'file', true], [aiTmp, 'auto', true]]);
   assert.match(fs.readFileSync(roots.file, 'utf8'), new RegExp(extra.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.equal(fs.statSync(roots.file).mode & 0o777, 0o600);
   // dentro de $HOME ya está permitida
@@ -990,6 +997,38 @@ test('fs.addRoot / removeRoot: carpetas extra permitidas (p. ej. /var/www), nunc
   await client.call('fs.removeRoot', { path: extra });
   await assert.rejects(client.call('fs.read', { path: f }), /fuera/);
   await assert.rejects(client.call('fs.removeRoot', { path: extra }), /No es una carpeta extra/);
+});
+
+test('carpeta temporal de las IA ($TMPDIR/claude-<uid>): se abre sin permitirla, no se quita y no se acepta si otros pueden escribirla', async () => {
+  const f = path.join(aiTmp, 'scratchpad', 'pr-body.md');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, '# PR');
+  assert.equal((await client.call('fs.read', { path: f })).content, '# PR');
+  await assert.rejects(client.call('fs.removeRoot', { path: aiTmp }), /temporal de las IA/);
+  // fuera de ella (subiendo con ..) sigue prohibido
+  await assert.rejects(client.call('fs.read', { path: `${aiTmp}/../../etc/hostname` }), /fuera/);
+  // un bridge con FRAP_AI_TMP escribible por otros, o un enlace: no la permite
+  const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'frap-aitmp-bad-'));
+  fs.chmodSync(bad, 0o777);
+  const link = `${bad}-link`;
+  fs.symlinkSync(root, link);
+  try {
+    // control: la misma comprobación con una carpeta buena sí la permite
+    const good = JSON.parse(require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'bridge', 'frap-bridge.js')], {
+      env: { ...process.env, HOME: root, FRAP_HOME: path.join(root, 'cfg-aitmp'), FRAP_FS_ROOT: root, FRAP_AI_TMP: aiTmp, FRAP_PRINT_ROOTS: '1' }, encoding: 'utf8', timeout: 10000,
+    }));
+    assert.deepEqual(good, [{ path: aiTmp, source: 'auto' }]);
+    for (const dir of [bad, link]) {
+      const out = require('child_process').execFileSync(process.execPath, [path.join(__dirname, '..', 'bridge', 'frap-bridge.js')], {
+        env: { ...process.env, FRAP_PORT: '0', FRAP_TOKEN: 'x', HOME: root, FRAP_HOME: path.join(root, 'cfg-aitmp'), FRAP_FS_ROOT: root, FRAP_AI_TMP: dir, FRAP_PRINT_ROOTS: '1' },
+        encoding: 'utf8', timeout: 10000,
+      });
+      assert.deepEqual(JSON.parse(out), [], `${dir} no debe quedar permitida`);
+    }
+  } finally {
+    fs.rmSync(link, { force: true });
+    fs.rmSync(bad, { recursive: true, force: true });
+  }
 });
 
 test('git.findRepos: repos en subcarpetas (la carpeta del proyecto puede no tener git), sin entrar en dependencias', async () => {

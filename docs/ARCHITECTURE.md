@@ -359,7 +359,7 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 | `fs.read` | `{path, encoding?}` | `{path, content, mtime}` (≤ 2 MB). `encoding: 'base64'`: contenido binario en base64 (+ `encoding`) |
 | `fs.write` | `{path, content}` | escritura atómica, crea los directorios |
 | `fs.exists` | `{path}` | `bool` |
-| `fs.roots` | — | `{main, extra: [{path, source: env\|file, exists}], file}`: carpetas que `fs.*` puede abrir |
+| `fs.roots` | — | `{main, extra: [{path, source: env\|file\|auto, exists}], file}`: carpetas que `fs.*` puede abrir. `auto` = la carpeta temporal de las IA (`$TMPDIR/claude-<uid>`, cambia con `FRAP_AI_TMP`; `''` la apaga), solo si es una carpeta real del usuario que nadie más puede escribir; no se quita con `fs.removeRoot` |
 | `fs.addRoot` | `{path}` | permite una carpeta extra (absoluta, existente, no del sistema: nunca `/`, `/etc`, `/usr`, `/var`…). Se guarda en `FRAP_HOME/fs-roots` (0600). `{path, already, roots}` |
 | `fs.removeRoot` | `{path}` | deja de permitirla (solo las del archivo; las de `FRAP_FS_EXTRA` se quitan de la variable) |
 | `fs.stat` | `{paths}` (máx. 500) | `[{path, exists, mtime?, size?, dir?}]` |
@@ -378,7 +378,7 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 | `db.check` | `{id, sql}` | `{write}` sin ejecutar: `false` si es lectura, `true` si es una escritura permitida (requiere `uiWrite`); error si no se permite (p. ej. DELETE/DROP) |
 | `db.query` | `{id, sql, write?, limit?}` | `{columns, rows, rowCount, truncated, ms, readOnly}`; `write` solo si la conexión tiene `uiWrite` ("Solo lectura" desactivado) y pasa `assertSafeWrite` (sin eliminaciones) |
 | `db.tables` | `{id}` | `[{name, view}]` |
-| `paths.check` | `{cwd, paths}` | `[{input, path, dir}]` de las rutas que existen (las relativas se resuelven contra `cwd`; solo dentro de `FRAP_FS_ROOT`) |
+| `paths.check` | `{cwd, paths}` | `[{input, path, dir}]` de las rutas que existen (las relativas se resuelven contra `cwd`; solo dentro de las raíces). Una ruta absoluta a un archivo con extensión fuera de las raíces (y no del sistema) vuelve como `{input, path, dir: false, outside: true}` sin mirar el disco: al hacer clic, la UI pregunta si permitir su carpeta (`fs.addRoot`) |
 | `open.editor` | `{path, line?, col?, editor?}` | abre en el editor sin shell; la familia VS Code recibe `--goto ruta:línea:col` |
 | `open.folder` | `{path}` | abre en el explorador de archivos: una carpeta con `xdg-open`; un archivo, su carpeta con él seleccionado (`FileManager1.ShowItems` por D-Bus, si no `xdg-open` de la carpeta). macOS: `open` / `open -R`. `{opened, how}` |
 | `git.release` | `{cwd, script: push-v\|deploy, kind: major\|minor\|patch, rid}` | `npm run <script> -- <kind>` en el repo, sin terminal (solo esos scripts, si existen en su package.json, y esos tres argumentos; sin stdin y `GIT_TERMINAL_PROMPT=0`). Emite la salida en vivo como `{ev: 'release', rid, d}`; resuelve `{code, ms}` |
