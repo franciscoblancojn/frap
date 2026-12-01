@@ -5,6 +5,7 @@
 #   3. Cada require_once de los cargadores apunta a un archivo que existe.
 #   4. Sin tokens de GitHub escritos en el código.
 #   5. Toda ruta REST del plugin pide permission_callback.
+#   6. El CLI del kit (src/kit/wp.js) compila con Node y no lleva tokens.
 set -u
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 FAIL=0
@@ -33,6 +34,14 @@ echo "5. Rutas REST con permission_callback"
 routes=$(grep -rc "register_rest_route" "$DIR/src" | awk -F: '{s+=$2} END {print s}')
 perms=$(grep -rc "'permission_callback' => \[FRAPWP_AUTH::class, 'check'\]" "$DIR/src" | awk -F: '{s+=$2} END {print s}')
 [ "$routes" = "$perms" ] || fail "hay $routes register_rest_route y $perms con FRAPWP_AUTH::check"
+
+echo "6. Kit (src/kit/wp.js)"
+if command -v node > /dev/null 2>&1; then
+    node --check "$DIR/src/kit/wp.js" 2>/dev/null || fail "sintaxis de src/kit/wp.js"
+else
+    echo "  (sin node: se omite)"
+fi
+grep -nE 'frapwp_[a-f0-9]{20,}' "$DIR/src/kit/wp.js" && fail "src/kit/wp.js no puede llevar un token"
 
 if [ "$FAIL" -gt 0 ]; then
     echo "✗ $FAIL validaciones fallaron"

@@ -101,6 +101,20 @@ class FRAPWP_USE_DATA_TOKENS extends FRAPWP_USE_DATA_BASE
         ]);
     }
 
+    /**
+     * Token nuevo para el mismo registro (mismos permisos y vencimiento): el anterior deja de funcionar.
+     * Devuelve [registro, valor en claro] o false.
+     */
+    public function rotate($id)
+    {
+        if (!isset($this->DATA[$id])) {
+            return false;
+        }
+        $token = self::generate();
+        $row = $this->update($id, ['hash' => self::hash($token), 'hint' => substr($token, -4), 'rotated' => time()]);
+        return [$row, $token];
+    }
+
     public function revoke($id)
     {
         return $this->update($id, ['revoked' => time()]);

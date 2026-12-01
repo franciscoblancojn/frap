@@ -1,5 +1,10 @@
 # Changelog
 
+## [Sin publicar]
+
+### Añadido
+- **Descargar kit** (Tokens): un `.zip` para usar el sitio desde cualquier IA (Claude Code, Codex, opencode, Cursor…) sin FRAP: `.env` (URL de la API y token), CLI `wp.js` (Node 18+, sin dependencias; lee el token de `.env` y nunca lo imprime; funciona con y sin enlaces permanentes), `AGENTS.md` y `CLAUDE.md` (instrucciones y reglas para la IA, con los permisos del token), skill de Claude Code, `api.json` (base, cabecera, permisos y una petición de ejemplo por acción permitida) y `README.md` (uso, seguridad y curl). Con el token: al crearlo (en sus 10 minutos, una vez) o «con token nuevo» (genera otro con los mismos permisos y vencimiento; el anterior deja de funcionar). Sin él: el `.env` va con el token vacío para pegarlo.
+
 ## [1.1.0] - 2026-11-30
 
 ### Añadido

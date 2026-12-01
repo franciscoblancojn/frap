@@ -18,6 +18,7 @@
 - `index.php`: cabecera y constantes `FRAPWP_*`. Sin lógica.
 - `src/_.php`: cargador maestro. Cada carpeta tiene su `_.php`.
 - `src/data`: opciones (`FRAPWP_TOKENS`). `src/services`: recursos, autenticación y proxy a la API. `src/api`: rutas REST y formularios. `src/page`: página del admin.
+- `src/services/kit.php` + `src/kit/wp.js`: «Descargar kit» (zip para IA: `.env`, CLI `wp.js`, AGENTS.md/CLAUDE.md, skill, `api.json`, README). `wp.js` es Node 18+ sin dependencias (no es JS del admin: no aplica ES5) y lee el token **solo** de `.env`. El zip se arma en PHP puro (sin `ZipArchive`). El token en claro solo existe al crearlo (kit en sus 10 minutos, una vez) o al generar uno nuevo (`rotate`: el anterior deja de valer).
 - Plugin genérico: **no** usar nombres ni textos de un sitio concreto.
 - El cliente de este plugin es FRAP (`bridge/wordpress.js` y `bridge/frap-wp.js` del repo de FRAP): si cambia la API, se actualizan juntos.
 

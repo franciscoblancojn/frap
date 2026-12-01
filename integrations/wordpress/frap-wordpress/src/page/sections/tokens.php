@@ -25,6 +25,13 @@ $site = home_url();
             <button type="button" class="button button-primary frapwp-copy">Copiar token</button>
             <span class="frapwp-muted">URL del sitio: <code><?= esc_html($site) ?></code></span>
         </p>
+        <form method="post" action="<?= esc_url($post_url) ?>" class="frapwp-kit-form">
+            <input type="hidden" name="action" value="frapwp_kit_new">
+            <input type="hidden" name="id" value="<?= esc_attr($new['id']) ?>">
+            <?php wp_nonce_field(FRAPWP_API_TOKENS::NONCE); ?>
+            <button type="submit" class="button">⬇ Descargar kit para IA (.zip, con este token)</button>
+            <span class="frapwp-muted">Para usar el sitio desde Claude Code, Codex, Cursor… sin FRAP: instrucciones, skill, CLI <code>wp.js</code> y <code>.env</code> con el token. Solo en los próximos 10 minutos y una vez.</span>
+        </form>
     </div>
 <?php endif; ?>
 
@@ -106,6 +113,18 @@ foreach ($tokens as $t) {
                 <button type="submit" class="button">Revocar</button>
             </form>
         <?php endif; ?>
+        <form method="post" action="<?= esc_url($post_url) ?>">
+            <input type="hidden" name="action" value="frapwp_kit">
+            <input type="hidden" name="id" value="<?= esc_attr($t['id']) ?>">
+            <?php wp_nonce_field(FRAPWP_API_TOKENS::NONCE); ?>
+            <button type="submit" class="button" title="Kit para IA (instrucciones, skill, CLI wp.js, api.json) con el .env SIN el token: pégalo tú">⬇ Descargar kit</button>
+        </form>
+        <form method="post" action="<?= esc_url($post_url) ?>" class="frapwp-confirm" data-confirm="¿Generar un token nuevo para «<?= esc_attr($t['name']) ?>» y descargar el kit con él? El token actual deja de funcionar: FRAP (u otro kit) que lo use deberá actualizarse con el nuevo.">
+            <input type="hidden" name="action" value="frapwp_kit_rotate">
+            <input type="hidden" name="id" value="<?= esc_attr($t['id']) ?>">
+            <?php wp_nonce_field(FRAPWP_API_TOKENS::NONCE); ?>
+            <button type="submit" class="button" title="Genera un token nuevo (mismos permisos y vencimiento) y lo incluye en el .env del kit. El actual deja de funcionar.">⬇ Descargar kit con token nuevo</button>
+        </form>
         <form method="post" action="<?= esc_url($post_url) ?>" class="frapwp-confirm" data-confirm="¿Eliminar el token «<?= esc_attr($t['name']) ?>»? FRAP deja de poder conectarse con él.">
             <input type="hidden" name="action" value="frapwp_delete">
             <input type="hidden" name="id" value="<?= esc_attr($t['id']) ?>">
