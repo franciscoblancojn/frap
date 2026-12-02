@@ -31,7 +31,7 @@
 - [x] ✉ Mensajes: interruptor «Solo la sesión actual» (los mensajes de la terminal que está en el panel central; sigue a la sesión activa)
 - [x] ✉ Mensajes: botón «✓ Todos» (a la izquierda de «＋ Nuevo») marca como enviados los pendientes de la lista, con modal de confirmación (respeta los filtros)
 - [x] Renombrar sesión: 📋 copia ícono y título; 🔒 candado que impide cerrarla (indicador en el panel izquierdo y la pestaña, Ctrl+W, eliminar proyecto, celular: el bridge rechaza `session.kill`)
-- [x] 💬 Módulo Chat (panel central): botón en la barra de las sesiones de IA; escribir como una persona del equipo (cabecera «[💬 #N · de Nombre (rol) …]») y la IA responde a cada uno con «↪ #N» (la vista muestra a quién va cada respuesta). En claude es la vista de lectura con «¿quién escribe?»; en codex/opencode, un modal
+- [x] 💬 Módulo Chat (panel central): botón en la barra de las sesiones de IA; escribir como una persona del equipo (cabecera «[💬 #N · de Nombre (rol) …]») y la IA responde a cada uno con «↪ #N» (la vista muestra a quién va cada respuesta). Por defecto escribe la persona asignada a la sesión; si no tiene, «Yo». En claude es la vista de lectura con «¿quién escribe?»; en codex/opencode, un modal
 - [x] 👥 Equipo: switch «Yo» (solo una persona; la IA lo sabe con `frap-team yo` y la skill frap-equipo; el Chat la elige por defecto)
 - [x] ⌨ Ctrl+C en una sesión de IA (claude, codex, opencode) pide confirmación: Cancelar (por defecto), «Interrumpir con Esc» o «Enviar Ctrl+C»; con texto seleccionado copia; se puede apagar en Ajustes («No volver a preguntar»)
 - [x] 📱 Botón atrás del teléfono: cierra la sesión, Mensajes o el panel abierto; en el inicio pregunta «¿Salir de FRAP?»

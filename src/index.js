@@ -6561,6 +6561,13 @@
   const CHAT_HEAD = /^\[💬 #(\d+) · de (.+?) \(([^()]*)\) · responde empezando con «↪ #\d+»\]\n?/;
   const teamPersonByName = (name) => (teamInfo ? teamInfo.people.find((p) => p.name === name) || null : null);
   const teamMe = () => (teamInfo ? teamInfo.people.find((p) => p.yo) || null : null);
+  /** Quién escribe por defecto en el Chat: la persona asignada a la sesión; si no tiene, «Yo»; si no hay, la primera. */
+  function chatDefaultFrom(t) {
+    const people = (teamInfo && teamInfo.people) || [];
+    const assigned = teamPerson((t.info.meta || {}).person);
+    const p = assigned || teamMe() || people[0] || null;
+    return p ? p.id : '';
+  }
   function chatWrap(p, text) {
     const n = (state.ui.chatSeq = (state.ui.chatSeq || 0) + 1);
     save();
@@ -6592,9 +6599,8 @@
     r.from.classList.toggle('hidden', !r.chat);
     if (!r.chat) { r.input.placeholder = 'Escríbele a claude… (Enter envía · Shift+Enter: nueva línea)'; return; }
     const people = (teamInfo && teamInfo.people) || [];
-    const me = teamMe();
-    const want = (state.ui.chatFrom || {})[t.sid];
-    const cur = people.some((p) => p.id === want) ? want : me ? me.id : people[0] ? people[0].id : '';
+    // se respeta lo que elegiste mientras escribes ese mensaje; al enviarlo vuelve al de por defecto
+    const cur = r.picked && people.some((p) => p.id === r.picked) ? r.picked : chatDefaultFrom(t);
     r.from.replaceChildren(...(people.length ? people.map((p) => h('option', { value: p.id }, `${p.icon || '👤'} ${p.name}${p.yo ? ' (yo)' : ` · ${p.role}`}`)) : [h('option', { value: '' }, '(agrega personas en Equipo)')]));
     r.from.value = cur;
     const p = teamPerson(cur);
@@ -6604,16 +6610,13 @@
   function chatModal(t) {
     const people = (teamInfo && teamInfo.people) || [];
     if (!people.length) { toast('Agrega personas en Equipo para usar el Chat', 'err'); return; }
-    const me = teamMe();
-    const want = (state.ui.chatFrom || {})[t.sid];
     const from = h('select', people.map((p) => h('option', { value: p.id }, `${p.icon || '👤'} ${p.name}${p.yo ? ' (yo)' : ` · ${p.role}`}`)));
-    from.value = people.some((p) => p.id === want) ? want : me ? me.id : people[0].id;
+    from.value = chatDefaultFrom(t);
     const text = h('textarea', { rows: '5', placeholder: 'Mensaje (Ctrl+Enter envía)' });
     const send = () => {
       const p = teamPerson(from.value);
       const body = text.value.replace(/\s+$/, '');
       if (!p || !body) return;
-      (state.ui.chatFrom || (state.ui.chatFrom = {}))[t.sid] = p.id;
       const msg = chatWrap(p, body);
       Bridge.send('session.input', { sid: t.sid, data: `\x1b[200~${msg}\x1b[201~` });
       setTimeout(() => Bridge.send('session.input', { sid: t.sid, data: '\r' }), 60);
@@ -6667,7 +6670,7 @@
       // barra de estado: la línea de abajo de claude (modo, procesos en segundo plano…) y la lista de esos procesos
       r.bgList = h('div.tr-bg-list.hidden');
       r.bgBar = h('div.tr-bg', { title: 'Estado de claude (su línea de abajo en la terminal)' });
-      r.from = h('select.tr-from', { title: '¿Quién escribe este mensaje? La IA lo recibe con su nombre y rol', onchange: () => { (state.ui.chatFrom || (state.ui.chatFrom = {}))[t.sid] = r.from.value; save(); chatPaintCompose(t); } });
+      r.from = h('select.tr-from', { title: '¿Quién escribe este mensaje? La IA lo recibe con su nombre y rol', onchange: () => { r.picked = r.from.value; chatPaintCompose(t); } });
       r.el = h('div.term-reader', r.list, r.bgList, r.bgBar,
         h('div.tr-compose', r.from, r.input,
           h('button.mini', { title: 'Enviar a la terminal (Enter)', onclick: () => readerSend(t) }, '➤'),
@@ -6690,6 +6693,8 @@
       who = teamPerson(r.from.value);
       if (!who) { toast('Elige quién escribe (agrega personas en Equipo)', 'err'); return; }
       text = chatWrap(who, text);
+      r.picked = null; // el siguiente mensaje vuelve a la persona de la sesión (o «Yo»)
+      chatPaintCompose(t);
     }
     Bridge.send('session.input', { sid: t.sid, data: text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text });
     setTimeout(() => Bridge.send('session.input', { sid: t.sid, data: '\r' }), 60);
@@ -7162,6 +7167,7 @@
       const info = await Bridge.call('session.meta', { sid: t.sid, meta: { person: personId } });
       t.info.meta = info.meta;
       renderTeamChip(t);
+      if (t.reader && t.reader.open) chatPaintCompose(t); // el Chat pasa a escribir como la nueva persona asignada
       renderProjects();
       const p = teamPerson(personId);
       toast(p ? `Sesión asignada a ${p.name}: la IA lo tendrá en cuenta (skill frap-equipo)` : 'Sesión sin asignar', 'ok');
