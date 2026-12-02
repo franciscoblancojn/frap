@@ -1428,6 +1428,7 @@ const ops = {
   'session.meta': ({ sid, meta }) => {
     const s = getSession(sid);
     Object.assign(s.meta, meta || {});
+    if ('locked' in (meta || {})) s.meta.locked = !!meta.locked;
     saveMeta(s);
     syncSessFile(s); // nombre e ícono también en el sessions.json de la carpeta
     broadcast({ ev: 'sessions' });
@@ -1444,6 +1445,8 @@ const ops = {
   },
   'session.kill': ({ sid }) => {
     const s = getSession(sid);
+    // 🔒 candado (meta.locked, desde Renombrar): no se cierra hasta quitarlo (tampoco desde el celular)
+    if (s.meta.locked && s.alive) throw new Error('La sesión tiene candado: quítalo para cerrarla');
     if (s.meta.cwd) sessfile.remove(s.meta.cwd, { sid }); // la cerró el usuario: ya no se ofrece reabrirla
     if (s.alive) {
       s.closing = true;

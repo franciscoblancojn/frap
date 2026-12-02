@@ -352,7 +352,7 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 | `session.resize` | `{sid, cols, rows}` | — |
 | `session.meta` | `{sid, meta}` | info (mezcla la meta) |
 | `session.seen` | `{sid}` | `true`; borra el aviso (`notice`) de la sesión |
-| `session.kill` | `{sid}` | `true`. Deja de listarla al instante (y lo guarda en su meta por si el bridge se reinicia); SIGHUP vía `frap_pty.py` y, si a los `FRAP_KILL_GRACE_MS` (4 s) sigue viva (claude captura SIGHUP y queda huérfano al morir la shell), SIGTERM y luego SIGKILL a su árbol y a toda su sesión de Unix |
+| `session.kill` | `{sid}` | `true`. Si la sesión viva tiene candado (`meta.locked`, se pone con `session.meta`) da error y no la cierra. Deja de listarla al instante (y lo guarda en su meta por si el bridge se reinicia); SIGHUP vía `frap_pty.py` y, si a los `FRAP_KILL_GRACE_MS` (4 s) sigue viva (claude captura SIGHUP y queda huérfano al morir la shell), SIGTERM y luego SIGKILL a su árbol y a toda su sesión de Unix |
 | `ps` | — | `{sid: [{pid, ppid, etime, cpu, rss, args, depth}]}` |
 | `proc.kill` | `{pid, signal?}` | solo descendientes de sesiones FRAP |
 | `fs.list` | `{path, dirsOnly?, hidden?, details?}` | `{path, parent, entries:[{name, dir}]}`; con `details` cada entrada trae además `link, size, mtime` |
@@ -445,7 +445,7 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 | `msgs.importFile` | `{path, session?}` | respaldo: importa un mensaje que la IA dejó en un archivo `…/mensajes/*.md\|txt` (dentro de las raíces de `fs.*`): sin los comentarios HTML; con enlace de PR es tipo pr (acción por el nombre: approve, review, changes, comment, merge); persona por el nombre (`fecha-persona-tema`). Una vez por archivo (si cambió y sigue pendiente, actualiza el texto). `{msg, created}` |
 | `msgs.skill` / `msgs.setSkill` | — / `{on}` | estado / instala o quita la skill `frap-mensajes` |
 | `team.list` | — | `{file, cli, skill, roles, people: [{id, name, icon, role, descripcion}]}` |
-| `team.save` | `{person: {id?, name, icon, role, descripcion}}` | crea (sin id; el id sale del nombre) o edita una persona |
+| `team.save` | `{person: {id?, name, icon, role, descripcion, color?, yo?}}` | crea (sin id; el id sale del nombre) o edita una persona. `yo: true` la marca como el usuario de FRAP y se lo quita a las demás (solo una); `frap-team yo` la dice |
 | `team.delete` | `{id}` | la borra y la quita de las sesiones asignadas (`meta.person`) |
 | `team.import` | `{people}` | importa personas de un export .json conservando su id (mismo id = se reemplaza). `{added, replaced}` |
 | `team.skill` / `team.setSkill` | — / `{on}` | estado / instala o quita la skill `frap-equipo` |

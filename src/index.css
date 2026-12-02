@@ -704,6 +704,10 @@ input[type=range] { accent-color: var(--accent); height: 4px; padding: 0; border
 .icon-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .icon-pick { width: 34px; height: 34px; padding: 0; font-size: 17px; background: var(--bg); }
 .icon-pick.sel { border-color: var(--accent); background: var(--bg-hover); box-shadow: 0 0 0 1px var(--accent); }
+.sess-tools { display: flex; gap: 4px; }
+.sess-lock.on { border-color: var(--accent); background: var(--bg-hover); }
+.tab .x.locked { opacity: .8; font-size: 11px; }
+.term-item .tlock { flex: none; font-size: 11px; opacity: .8; }
 .timer-toast { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; border-left-color: var(--warn); }
 .tt-icon { font-size: 22px; line-height: 1; }
 .tt-title { font-weight: 600; }
@@ -1646,3 +1650,10 @@ li.CodeMirror-hint-active { background: var(--accent); color: var(--bg); }
 .cap-msg { font-size: 12px; color: var(--fg-2); }
 .cap-msg.ok { color: var(--ok); }
 .cap-msg.err { color: var(--err); }
+/* 💬 Chat (vista de lectura en modo chat) */
+.tr-compose .tr-from { flex: none; max-width: 190px; align-self: flex-end; height: 30px; }
+.tr-user.tr-chat { border-color: color-mix(in srgb, var(--pc, var(--accent)) 55%, var(--line)); background: color-mix(in srgb, var(--pc, var(--accent)) 14%, var(--bg-2)); }
+.tr-user.tr-chat .tr-who { display: flex; align-items: center; gap: 5px; }
+.tr-reply-to { font-size: 11px; color: var(--fg-3); margin-bottom: 4px; }
+.team-yo { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 10px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); vertical-align: middle; }
+.team-yo-sw { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 12.5px; cursor: pointer; }

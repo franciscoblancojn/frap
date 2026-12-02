@@ -249,6 +249,11 @@ fs.writeSync(fd,JSON.stringify({type:'session_meta',payload:{id:process.argv[2],
   const got = await client.call('sessfile.list', { dirs: [cwd, '/etc'] });
   assert.equal(got.length, 1);
   assert.equal(got[0].entries[0].id, id);
+  // 🔒 con candado no se cierra; al quitarlo, sí
+  await client.call('session.meta', { sid: s.sid, meta: { locked: true } });
+  await assert.rejects(client.call('session.kill', { sid: s.sid }), /candado/);
+  assert.equal(read().length, 1, 'sigue en sessions.json');
+  await client.call('session.meta', { sid: s.sid, meta: { locked: false } });
   // cerrarla desde FRAP la quita (si el equipo se apaga, se queda para reabrirla)
   await client.call('session.kill', { sid: s.sid });
   await client.waitFor((e) => e.ev === 'exit' && e.sid === s.sid, 8000);
@@ -365,6 +370,13 @@ test('team.*: equipo en local/equipo, sesión asignada (meta.person) y frap-team
   assert.equal(j.role, 'Gerente');
   assert.equal(j.color, '#f7768e');
   assert.ok(after.some((p) => p.id === 'nuevo'));
+  // «Yo»: solo una persona; marcar a otra se lo quita a la anterior. frap-team yo la dice
+  await client.call('team.save', { person: { ...j, yo: true } });
+  await client.call('team.save', { person: { id: 'nuevo', name: 'Nuevo', role: 'QA', yo: true } });
+  const yos = (await client.call('team.list')).people.filter((p) => p.yo).map((p) => p.id);
+  assert.deepEqual(yos, ['nuevo']);
+  const yoOut = await new Promise((resolve) => execFile(process.execPath, [cli, 'yo'], { env: { ...process.env, FRAP_LOCAL: path.join(root, 'local') } }, (err, stdout) => resolve(stdout)));
+  assert.match(yoOut, /usuario de FRAP es:\n.*Nuevo — QA · es el usuario/);
   // borrar una persona la quita de las sesiones asignadas
   const s2 = await client.call('session.create', { cwd: root, meta: { kind: 'claude', person: otro.id } });
   await client.call('team.delete', { id: otro.id });
@@ -377,6 +389,7 @@ test('team.*: equipo en local/equipo, sesión asignada (meta.person) y frap-team
   const skill = path.join(root, '.claude', 'skills', 'frap-equipo', 'SKILL.md');
   assert.equal((await client.call('team.setSkill', { on: true })).changed.length, 2);
   assert.match(fs.readFileSync(skill, 'utf8'), /frap-team\.js quien/);
+  assert.match(fs.readFileSync(skill, 'utf8'), /responde empezando con «↪ #12»/, 'explica el Chat de FRAP');
   await client.call('team.setSkill', { on: false });
   assert.ok(!fs.existsSync(skill));
 });

@@ -841,9 +841,12 @@
     await launch(meta.kind || 'shell', { title: meta.title, cwd: meta.cwd, named: meta.named });
   }
 
+  /** 🔒 Sesión con candado (se pone en Renombrar): no se deja cerrar hasta quitarlo. */
+  const termLocked = (t) => !!(t && t.info.meta && t.info.meta.locked && t.info.alive !== false); // si ya terminó, se puede cerrar
   async function closeTerm(sid) {
     const t = terms.get(sid);
     if (!t) return;
+    if (termLocked(t)) { toast(`🔒 «${termTitle(t)}» tiene candado: quítalo en Renombrar (doble clic en la pestaña) para cerrarla`, 'err'); return; }
     if (t.info.alive !== false) {
       try { await Bridge.call('session.kill', { sid }); } catch (_) { /* ya muerta */ }
     }
@@ -874,13 +877,26 @@
     const m = t.info.meta || {};
     const name = h('input', { value: m.named ? m.title : termTitle(t), placeholder: 'Vacío: el título automático de la terminal' });
     const icon = h('input.team-icon-in', { value: m.icon || '', maxlength: '8', placeholder: '·' });
+    let locked = !!m.locked;
+    const lockBtn = h('button.icon-pick.sess-lock', { type: 'button', onclick: () => { locked = !locked; paintLock(); } });
+    const paintLock = () => {
+      lockBtn.textContent = locked ? '🔒' : '🔓';
+      lockBtn.classList.toggle('on', locked);
+      lockBtn.title = locked ? 'Con candado: no se puede cerrar esta sesión (clic para quitarlo)' : 'Sin candado (clic para que no se pueda cerrar)';
+    };
+    paintLock();
+    // 📋 copia «ícono título» tal como está en el formulario (el logo va como emoji, igual que en los mensajes)
+    const copyBtn = h('button.icon-pick', { type: 'button', title: 'Copiar ícono y título', onclick: () => {
+      const txt = [iconText(icon.value.trim()), name.value.trim() || termTitle(t)].filter(Boolean).join(' ');
+      copyText(txt); toast(`Copiado: ${txt}`, 'ok');
+    } }, '📋');
     const picks = h('div.icon-grid', SESSION_ICONS.map((ic) => h('button.icon-pick', { type: 'button', title: ic ? (LOGO_ICONS[ic] ? LOGO_ICONS[ic].name : '') : 'Sin ícono', onclick: () => { icon.value = ic; } }, ic ? (LOGO_ICONS[ic] ? iconNode(ic, 'span.pick-logo') : ic) : '∅')));
     const doSave = async () => {
       const n = name.value.trim();
       const ic = icon.value.trim();
       try {
         // con nombre: queda fijo aunque claude/codex cambien el título. Vacío: vuelve al título automático
-        const info = await Bridge.call('session.meta', { sid, meta: { ...(n ? { title: n, named: true } : { named: false }), icon: ic || null } });
+        const info = await Bridge.call('session.meta', { sid, meta: { ...(n ? { title: n, named: true } : { named: false }), icon: ic || null, locked } });
         t.info.meta = info.meta;
         modalClose(true);
       } catch (e) { toast(e.message, 'err'); }
@@ -890,9 +906,9 @@
     openModal({
       title: 'Renombrar terminal',
       body: [
-        h('div.field-row', h('div.field', { style: 'width:80px' }, h('label', 'Ícono'), icon), h('div.field.grow', h('label', 'Nombre'), name)),
+        h('div.field-row', h('div.field', { style: 'width:80px' }, h('label', 'Ícono'), icon), h('div.field.grow', h('label', 'Nombre'), name), h('div.field', h('label', '\u00a0'), h('div.sess-tools', copyBtn, lockBtn))),
         picks,
-        h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, 'El ícono se ve antes del nombre (en el panel izquierdo y en la pestaña) y encabeza los mensajes que copias de esta sesión (WhatsApp).'),
+        h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, 'El ícono se ve antes del nombre (en el panel izquierdo y en la pestaña) y encabeza los mensajes que copias de esta sesión (WhatsApp). 📋 copia el ícono y el título; 🔒 impide cerrar la sesión hasta quitar el candado.'),
       ],
       foot: [h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar')],
     });
@@ -1214,6 +1230,8 @@
   }
   async function deleteProject(p) {
     const live = sessionsOf(p.id);
+    const locked = live.filter(termLocked);
+    if (locked.length) { toast(`🔒 No se puede eliminar "${p.name}": ${locked.map(termTitle).join(', ')} tiene(n) candado`, 'err'); return; }
     const ok = await confirmBox(
       `¿Eliminar el proyecto "${p.name}"?`,
       live.length ? `Se cerrarán ${live.length} terminal(es). Las carpetas no se tocan.` : 'Las carpetas no se tocan.'
@@ -1300,6 +1318,7 @@
     grouped ? h('span.slot', { title: `Pantalla dividida: panel ${slot + 1}` }, String(slot + 1)) : null,
     termIcon(t) ? iconNode(termIcon(t)) : null,
     h('span.tname', termTitle(t)),
+    termLocked(t) ? h('span.tlock', { title: 'Con candado: no se puede cerrar (doble clic para quitarlo)' }, '🔒') : null,
     teamOn() && teamPerson((t.info.meta || {}).person) ? h('span.tperson', { title: `Asignada a ${teamPerson(t.info.meta.person).name} (${teamPerson(t.info.meta.person).role})` }, teamAvatar(teamPerson(t.info.meta.person), '.sm'), h('span.tperson-name', { style: `color:${teamColor(teamPerson(t.info.meta.person))}` }, teamPerson(t.info.meta.person).name.split(' ')[0])) : null,
     noticeBadge(t),
     kindIcon(termKind(t)) || h(`span.kind.${termKind(t)}`, termKind(t)));
@@ -1850,7 +1869,7 @@
       termIcon(t) ? iconNode(termIcon(t)) : null,
       h('span.tname', termTitle(t)),
       t.info.notice ? h(`span.notice-dot.${t.info.notice.kind}`, { title: t.info.notice.kind === 'done' ? 'Terminó' : 'Espera tu respuesta' }) : null,
-      h('span.x', { title: 'Cerrar', onclick: (e) => { e.stopPropagation(); closeTerm(t.sid); } }, '✕')));
+      termLocked(t) ? h('span.x.locked', { title: 'Con candado: no se puede cerrar (doble clic para quitarlo)', onclick: (e) => { e.stopPropagation(); renameTerm(t.sid); } }, '🔒') : h('span.x', { title: 'Cerrar', onclick: (e) => { e.stopPropagation(); closeTerm(t.sid); } }, '✕')));
     }
     for (const id of state.openPages) {
       const pg = pageById(id);
@@ -6336,7 +6355,16 @@
     const pendingN = all.filter((m) => m.estado !== 'enviado').length;
     // los que copiaste (botón naranja) y siguen pendientes: marcarlos enviados de una vez
     const copiedPending = all.filter((m) => m.estado !== 'enviado' && isCopied(m));
+    // «✓ Todos»: marca enviados los pendientes que muestra la lista (con los filtros de abajo), tras confirmar
+    let shownPending = [];
+    const markAll = async () => {
+      const l = shownPending;
+      if (!l.length) { toast('No hay mensajes pendientes en la lista'); return; }
+      const filtered = l.length < pendingN;
+      if (await confirmBox(`¿Marcar ${l.length} mensaje(s) como enviados?`, filtered ? `Solo los ${l.length} pendientes que muestra la lista con los filtros actuales (hay ${pendingN} en total).` : `Todos los mensajes pendientes (${l.length}) pasarán a «enviado».`)) msgMarkCopiedSent(l);
+    };
     const head = section(`Mensajes${pendingN ? ` (${pendingN})` : ''}`,
+      pendingN ? h('button.mini', { title: 'Marcar como enviados todos los mensajes pendientes de la lista (pide confirmación)', 'aria-label': 'Marcar todos como enviados', onclick: markAll }, '✓ Todos') : null,
       copiedPending.length ? h('button.mini.msg-sent-all', { title: `Marcar como enviados los mensajes que copiaste (${copiedPending.length}):\n${copiedPending.map((m) => `· ${m.titulo}`).join('\n')}`, 'aria-label': 'Marcar copiados como enviados', onclick: () => msgMarkCopiedSent(copiedPending) }, '✓✓') : null,
       h('button.mini.primary', { title: 'Nuevo mensaje', onclick: () => msgModal(null) }, '＋ Nuevo'));
     if (!msgsInfo) { if (Bridge.ready) loadMsgs(); return [head, h('div.empty-list', Bridge.ready ? 'Cargando…' : 'Bridge desconectado.')]; }
@@ -6373,6 +6401,7 @@
       return fold([m.titulo, m.texto, m.para, p && p.name, m.session && (todoSessInfo(m).title || m.session.title), m.pr && m.pr.url, m.pr && m.pr.numero && `#${m.pr.numero}`, `#${m.id}`].join(' \n '));
     };
     const list = base.filter((m) => (!f.person || personKey(m) === f.person) && (!f.session || sessKey(m) === f.session) && (!words.length || ((txt) => words.every((w) => txt.includes(w)))(hay(m))));
+    shownPending = list.filter((m) => m.estado !== 'enviado');
     const setF = (k, v) => { f[k] = v; save(); renderMessages(); };
     const selPerson = h('select.msg-filter', { title: 'Filtrar por persona', onchange: (e) => setF('person', e.target.value) },
       h('option', { value: '' }, `👥 Todas las personas`),
@@ -6466,9 +6495,10 @@
   const isAgentTerm = (t) => ['claude', 'codex', 'opencode'].includes(termKind(t)) || !!((t.info.meta || {}).agent);
   const teamPerson = (id) => (teamInfo && id ? teamInfo.people.find((p) => p.id === id) || null : null);
   async function loadTeam() {
-    if (!Bridge.ready || !teamOn()) { renderTeamChips(); return; }
+    if (!Bridge.ready || (!teamOn() && !modOn('center.chat'))) { renderTeamChips(); return; } // el Chat también usa el equipo
     try { teamInfo = await Bridge.call('team.list'); } catch (_) { teamInfo = teamInfo || { people: [], roles: [] }; }
     renderTeamChips();
+    for (const t of terms.values()) if (t.reader && t.reader.open) chatPaintCompose(t);
   }
   async function syncTeamSkill(force) {
     if (!Bridge.ready) return;
@@ -6487,18 +6517,21 @@
     const showPerson = teamOn() && isAgentTerm(t);
     const showRead = isClaudeTerm(t);
     const showSave = isAgentTerm(t) && termKind(t) !== 'ssh' && t.info.alive !== false;
-    if (!showPin && !showPerson && !showRead && !showSave) { if (chip) chip.remove(); return; }
+    const showChat = modOn('center.chat') && isAgentTerm(t) && termKind(t) !== 'ssh' && t.info.alive !== false;
+    if (!showPin && !showPerson && !showRead && !showSave && !showChat) { if (chip) chip.remove(); return; }
     if (!chip) { chip = h('div.term-person'); t.pane.append(chip); }
     chip.classList.toggle('with-tools', !!t.pane.querySelector('.term-tools'));
     const p = teamPerson((t.info.meta || {}).person);
     const pin = showPin ? h('button.term-pin', { title: 'Guardar como pendientes la lista que te dio la IA (escribe la petición en la terminal; tú pulsas Enter)', onmousedown: (e) => e.preventDefault(), onclick: () => todoAskSave(t) }, '📌') : null;
-    const reading = !!(t.reader && t.reader.open);
-    const read = showRead ? h(`button.term-read${reading ? '.on' : ''}`, { title: reading ? 'Volver a la terminal' : 'Vista de lectura: los mensajes de claude en cajas y los procesos (Bash, Read, Edit…) plegados; puedes escribirle desde abajo', onmousedown: (e) => e.preventDefault(), onclick: () => readerToggle(t) }, reading ? '⌨' : '📖') : null;
+    const reading = !!(t.reader && t.reader.open && !t.reader.chat);
+    const chatting = !!(t.reader && t.reader.open && t.reader.chat);
+    const read = showRead ? h(`button.term-read${reading ? '.on' : ''}`, { title: reading ? 'Volver a la terminal' : 'Vista de lectura: los mensajes de claude en cajas y los procesos (Bash, Read, Edit…) plegados; puedes escribirle desde abajo', onmousedown: (e) => e.preventDefault(), onclick: () => readerMode(t, false) }, reading ? '⌨' : '📖') : null;
+    const chat = showChat ? h(`button.term-read.term-chat${chatting ? '.on' : ''}`, { title: chatting ? 'Volver a la terminal' : 'Chat: escribirle a la IA como una persona del equipo (cada mensaje lleva quién lo escribe y la IA responde a cada uno con ↪ #N)', onmousedown: (e) => e.preventDefault(), onclick: () => (isClaudeTerm(t) ? readerMode(t, true) : chatModal(t)) }, chatting ? '⌨' : '💬') : null;
     const m = t.info.meta || {};
     const save = !showSave ? null : t.info.saved
       ? h('button.term-save.saved', { title: `Sesión guardada en ${tilde(m.cwd || '')}/sessions.json\n${m.agent ? `${m.agent.tool} · ${m.agent.session}\n` : ''}Si se cierra con el equipo, FRAP la reabre retomando esta conversación`, onmousedown: (e) => e.preventDefault(), onclick: () => toast(`Guardada en ${tilde(m.cwd || '')}/sessions.json`, 'ok') }, '💾')
       : h('button.term-save.unsaved', { title: 'Esta sesión aún no está guardada en el sessions.json de su carpeta.\nClic: guardarla ahora (también se guarda sola al escribirle a la IA)', onmousedown: (e) => e.preventDefault(), onclick: () => termSaveSession(t) }, '📥');
-    chip.replaceChildren(...[save, read, pin, !showPerson ? null : p
+    chip.replaceChildren(...[save, chat, read, pin, !showPerson ? null : p
       ? h('button.term-person-btn', { style: `--pc:${teamColor(p)}`, title: `Sesión asignada a ${p.name} (${p.role})${p.descripcion ? `\n${p.descripcion}` : ''}\nLa IA lo sabe con la skill frap-equipo. Clic: cambiar`, onmousedown: (e) => e.preventDefault(), onclick: (e) => teamMenu(e, t) },
         teamAvatar(p, '.term-person-ico'), h('span.term-person-name', { style: `color:${teamColor(p)}` }, p.name), h('span.muted.term-person-role', p.role))
       : h('button.term-person-btn.unassigned', { title: 'Asignar esta sesión a una persona del equipo (p. ej. todo lo de tu jefe): la IA escribirá para ella', onmousedown: (e) => e.preventDefault(), onclick: (e) => teamMenu(e, t) }, '＋ Asignar sesión')].filter(Boolean));
@@ -6520,6 +6553,82 @@
   // lo despliega con el comando y su resultado. Abajo, un campo que escribe en la terminal. Se pone encima de xterm
   // (la terminal sigue viva debajo); otro clic en ⌨ vuelve a ella. Va unos segundos detrás: claude escribe el archivo
   // al terminar cada bloque.
+  // ---------- 💬 Chat: escribirle a la IA como una persona del equipo ----------
+  // Cada mensaje va con una cabecera «[💬 #N · de <nombre> (<rol>) · responde empezando con «↪ #N»]» y la IA empieza
+  // cada respuesta con «↪ #N» (lo explica también la skill frap-equipo): así sabe quién escribió qué, y la vista muestra
+  // cada respuesta con la persona a la que va. En claude es la vista de lectura con «¿quién escribe?»; en codex y
+  // opencode, un modal que escribe en la terminal.
+  const CHAT_HEAD = /^\[💬 #(\d+) · de (.+?) \(([^()]*)\) · responde empezando con «↪ #\d+»\]\n?/;
+  const teamPersonByName = (name) => (teamInfo ? teamInfo.people.find((p) => p.name === name) || null : null);
+  const teamMe = () => (teamInfo ? teamInfo.people.find((p) => p.yo) || null : null);
+  function chatWrap(p, text) {
+    const n = (state.ui.chatSeq = (state.ui.chatSeq || 0) + 1);
+    save();
+    return `[💬 #${n} · de ${p.name} (${p.yo ? 'yo, el usuario' : p.role}) · responde empezando con «↪ #${n}»]\n${text}`;
+  }
+  /** Burbuja de un mensaje del usuario: si viene del Chat, con la persona (avatar, nombre, rol) y su #N. */
+  function chatUserBubble(r, text, when) {
+    const m = String(text).match(CHAT_HEAD);
+    if (!m) return h('div.tr-user', h('div.tr-who', `Tú${when}`), h('div.tr-text', text));
+    (r.chatMsgs || (r.chatMsgs = new Map())).set(Number(m[1]), m[2]);
+    const p = teamPersonByName(m[2]);
+    return h('div.tr-user.tr-chat', p ? { style: `--pc:${teamColor(p)}` } : {},
+      h('div.tr-who', p ? teamAvatar(p, '.sm') : null, h('b', p ? { style: `color:${teamColor(p)}` } : {}, m[2]), ` · ${m[3]} · #${m[1]}${when}`),
+      h('div.tr-text', text.slice(m[0].length)));
+  }
+  /** Texto de la IA partido por sus «↪ #N» → [{n, text}] (n = 0: sin número). */
+  function chatReplyParts(text) {
+    const parts = String(text).split(/^(?=[ \t*_]*↪\s*#\d+)/m).filter((x) => x.trim());
+    return (parts.length ? parts : [String(text)]).map((part) => {
+      const m = part.match(/^[ \t*_]*↪\s*#(\d+)[*_]*[ \t·:—–-]*/);
+      return m ? { n: Number(m[1]), text: part.slice(m[0].length).replace(/^\s*\n/, '') || ' ' } : { n: 0, text: part };
+    });
+  }
+  /** Compositor de la vista: en modo chat, el selector «¿quién escribe?» (por defecto «Yo»). */
+  function chatPaintCompose(t) {
+    const r = t.reader;
+    if (!r || !r.from) return;
+    r.el.classList.toggle('chat-mode', !!r.chat);
+    r.from.classList.toggle('hidden', !r.chat);
+    if (!r.chat) { r.input.placeholder = 'Escríbele a claude… (Enter envía · Shift+Enter: nueva línea)'; return; }
+    const people = (teamInfo && teamInfo.people) || [];
+    const me = teamMe();
+    const want = (state.ui.chatFrom || {})[t.sid];
+    const cur = people.some((p) => p.id === want) ? want : me ? me.id : people[0] ? people[0].id : '';
+    r.from.replaceChildren(...(people.length ? people.map((p) => h('option', { value: p.id }, `${p.icon || '👤'} ${p.name}${p.yo ? ' (yo)' : ` · ${p.role}`}`)) : [h('option', { value: '' }, '(agrega personas en Equipo)')]));
+    r.from.value = cur;
+    const p = teamPerson(cur);
+    r.input.placeholder = p ? `Escribe como ${p.name}… (Enter envía · Shift+Enter: nueva línea)` : 'Agrega personas en Equipo para usar el Chat';
+  }
+  /** codex / opencode (sin vista de lectura): modal «¿quién escribe?» + mensaje, que se escribe en la terminal. */
+  function chatModal(t) {
+    const people = (teamInfo && teamInfo.people) || [];
+    if (!people.length) { toast('Agrega personas en Equipo para usar el Chat', 'err'); return; }
+    const me = teamMe();
+    const want = (state.ui.chatFrom || {})[t.sid];
+    const from = h('select', people.map((p) => h('option', { value: p.id }, `${p.icon || '👤'} ${p.name}${p.yo ? ' (yo)' : ` · ${p.role}`}`)));
+    from.value = people.some((p) => p.id === want) ? want : me ? me.id : people[0].id;
+    const text = h('textarea', { rows: '5', placeholder: 'Mensaje (Ctrl+Enter envía)' });
+    const send = () => {
+      const p = teamPerson(from.value);
+      const body = text.value.replace(/\s+$/, '');
+      if (!p || !body) return;
+      (state.ui.chatFrom || (state.ui.chatFrom = {}))[t.sid] = p.id;
+      const msg = chatWrap(p, body);
+      Bridge.send('session.input', { sid: t.sid, data: `\x1b[200~${msg}\x1b[201~` });
+      setTimeout(() => Bridge.send('session.input', { sid: t.sid, data: '\r' }), 60);
+      modalClose(true);
+      t.term.focus();
+    };
+    text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
+    openModal({
+      title: `💬 Chat · ${termTitle(t)}`,
+      body: [h('div.field', h('label', '¿Quién escribe?'), from), h('div.field', h('label', 'Mensaje'), text),
+        h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, 'Se escribe en la terminal con el nombre y el rol de quien lo escribe; la IA responde empezando con «↪ #N».')],
+      foot: [h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: send }, 'Enviar')],
+    });
+    requestAnimationFrame(() => text.focus());
+  }
   const isClaudeTerm = (t) => termKind(t) === 'claude' || (((t.info.meta || {}).agent || {}).tool === 'claude');
   const READER_MAX = 700; // nodos en pantalla (los más viejos se quitan)
   function readerToggle(t, open) {
@@ -6531,6 +6640,13 @@
     save();
     if (r.open) readerOpen(t); else readerClose(t);
     renderTeamChip(t);
+  }
+  /** 📖 (chat = false) o 💬 (chat = true): abre la vista en ese modo; si ya estaba abierta en ese modo, la cierra. */
+  function readerMode(t, chat) {
+    const r = t.reader || (t.reader = { open: false });
+    if (r.open && !!r.chat === chat) { readerToggle(t, false); return; }
+    r.chat = chat;
+    if (r.open) { chatPaintCompose(t); renderTeamChip(t); } else readerToggle(t, true);
   }
   function readerClose(t) {
     const r = t.reader;
@@ -6551,8 +6667,9 @@
       // barra de estado: la línea de abajo de claude (modo, procesos en segundo plano…) y la lista de esos procesos
       r.bgList = h('div.tr-bg-list.hidden');
       r.bgBar = h('div.tr-bg', { title: 'Estado de claude (su línea de abajo en la terminal)' });
+      r.from = h('select.tr-from', { title: '¿Quién escribe este mensaje? La IA lo recibe con su nombre y rol', onchange: () => { (state.ui.chatFrom || (state.ui.chatFrom = {}))[t.sid] = r.from.value; save(); chatPaintCompose(t); } });
       r.el = h('div.term-reader', r.list, r.bgList, r.bgBar,
-        h('div.tr-compose', r.input,
+        h('div.tr-compose', r.from, r.input,
           h('button.mini', { title: 'Enviar a la terminal (Enter)', onclick: () => readerSend(t) }, '➤'),
           h('button.mini', { title: 'Interrumpir a claude (Esc en la terminal)', onclick: () => Bridge.send('session.input', { sid: t.sid, data: '\x1b' }) }, '■')));
       t.pane.append(r.el);
@@ -6560,13 +6677,20 @@
       r.typing = h('div.tr-typing.hidden', { title: 'claude está trabajando…' }, h('span'), h('span'), h('span'));
     }
     r.el.classList.remove('hidden');
+    chatPaintCompose(t);
     readerPoll(t, true);
     if (t.sid === state.activeSid) setTimeout(() => r.input.focus(), 0);
   }
   function readerSend(t) {
     const r = t.reader;
-    const text = r.input.value.replace(/\s+$/, '');
+    let text = r.input.value.replace(/\s+$/, '');
     if (!text) return;
+    let who = null;
+    if (r.chat) {
+      who = teamPerson(r.from.value);
+      if (!who) { toast('Elige quién escribe (agrega personas en Equipo)', 'err'); return; }
+      text = chatWrap(who, text);
+    }
     Bridge.send('session.input', { sid: t.sid, data: text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text });
     setTimeout(() => Bridge.send('session.input', { sid: t.sid, data: '\r' }), 60);
     r.input.value = '';
@@ -6577,7 +6701,8 @@
   /** Lo que escribiste aparece al momento (atenuado) hasta que claude lo anota en su conversación. */
   function readerAddPending(t, text) {
     const r = t.reader;
-    const el = h('div.tr-user.tr-pending', h('div.tr-who', 'Tú'), h('div.tr-text', text));
+    const el = chatUserBubble(r, text, '');
+    el.classList.add('tr-pending');
     r.list.append(el);
     (r.pending = r.pending || []).push({ text, el });
     r.list.scrollTop = r.list.scrollHeight;
@@ -6658,13 +6783,22 @@
       if (it.k === 'user') {
         const p = (r.pending || []).findIndex((x) => x.text.trim() === it.text.trim());
         if (p >= 0) { r.pending[p].el.remove(); r.pending.splice(p, 1); }
-        L.append(h('div.tr-user', h('div.tr-who', `Tú${it.ts ? ` · ${new Date(it.ts).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}` : ''}`), h('div.tr-text', it.text)));
+        L.append(chatUserBubble(r, it.text, it.ts ? ` · ${new Date(it.ts).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}` : ''));
         continue;
       }
-      const box = h('div.tr-ai.md-body', mdBlocks(it.text, dir));
-      const sp = h('button.icon.mini.tr-speak', { title: 'Leer en voz', onclick: () => speakToggle(sp, it.text) }, '🔊');
-      box.prepend(sp);
-      L.append(box);
+      // respuestas del Chat: cada parte que empieza con «↪ #N» va en su caja, con la persona a la que responde
+      for (const part of chatReplyParts(it.text)) {
+        const box = h('div.tr-ai.md-body', mdBlocks(part.text, dir));
+        const sp = h('button.icon.mini.tr-speak', { title: 'Leer en voz', onclick: () => speakToggle(sp, part.text) }, '🔊');
+        box.prepend(sp);
+        if (part.n) {
+          const to = (r.chatMsgs && r.chatMsgs.get(part.n)) || null;
+          const p = to && teamPersonByName(to);
+          if (p) box.style.borderLeftColor = teamColor(p);
+          box.prepend(h('div.tr-reply-to', `↪ #${part.n}${to ? ` · respuesta a ${to}` : ''}`));
+        }
+        L.append(box);
+      }
     }
     // las pendientes (lo que escribiste) siempre al final, y debajo el «escribiendo…»
     for (const p of r.pending || []) L.append(p.el);
@@ -7044,6 +7178,8 @@
     const desc = h('textarea.team-desc', { rows: '4', placeholder: 'Lo que la IA debe saber: cómo le gusta que le pidan las cosas, qué no hace (p. ej. no le gusta que le pidan cosas por ssh), idioma, nivel técnico…' });
     desc.value = p ? p.descripcion || '' : '';
     let color = p && p.color ? p.color : '';
+    const yo = h('input', { type: 'checkbox' });
+    yo.checked = !!(p && p.yo);
     const preview = h('span');
     const paintPreview = () => preview.replaceChildren(teamAvatar({ name: name.value || 'x', icon: icon.value, color }, '.lg'));
     const picks = h('div.icon-grid.team-icons', TEAM_ICONS.map((ic) => h('button.icon-pick', { type: 'button', onclick: () => { icon.value = ic; paintPreview(); } }, ic)));
@@ -7057,7 +7193,7 @@
     paintPreview();
     const doSave = async () => {
       try {
-        const saved = await Bridge.call('team.save', { person: { id: p ? p.id : undefined, name: name.value, icon: icon.value, role: role.value || 'Otro', descripcion: desc.value, color } });
+        const saved = await Bridge.call('team.save', { person: { id: p ? p.id : undefined, name: name.value, icon: icon.value, role: role.value || 'Otro', descripcion: desc.value, color, yo: yo.checked } });
         await loadTeam();
         // solo se asigna a la sesión desde la que se abrió si no tenía a nadie: nunca pisa una asignación
         if (assignTo && !p && !(assignTo.info.meta || {}).person) await teamAssign(assignTo, saved.id);
@@ -7074,7 +7210,7 @@
       h('div.team-role', r),
       people.filter((x) => x.role === r).map((x) => h(`div.team-row${p && p.id === x.id ? '.editing' : ''}`,
         teamAvatar(x, '.lg'),
-        h('div.team-row-main', h('b', { style: `color:${teamColor(x)}` }, x.name), x.descripcion ? h('div.muted.team-row-desc', x.descripcion) : null),
+        h('div.team-row-main', h('b', { style: `color:${teamColor(x)}` }, x.name), x.yo ? h('span.team-yo', { title: 'Eres tú: la IA lo sabe con la skill frap-equipo' }, 'yo') : null, x.descripcion ? h('div.muted.team-row-desc', x.descripcion) : null),
         h('button.icon.mini', { title: 'Editar', onclick: () => teamModal(x, null) }, '✎'),
         h('button.icon.mini', { title: 'Quitar del equipo', onclick: () => del(x) }, '✕')))))) : h('p.muted', 'Todavía no hay nadie. Agrega a tu jefe, PM, compañeros o clientes: la IA escribirá para cada uno respetando su descripción.');
     openModal({
@@ -7088,6 +7224,7 @@
           h('datalist', { id: 'team-roles' }, roles.map((r) => h('option', { value: r }))),
           picks,
           h('label.muted.team-sub', 'Color (para distinguirla en el panel izquierdo)'), colors,
+          h('label.team-yo-sw', { title: 'Marca cuál de las personas del equipo eres tú: la IA lo sabe (frap-team yo) y el Chat la elige por defecto. Solo puede haber una' }, yo, ' Yo — esta persona soy yo'),
           h('div.field', h('label', 'Descripción (la lee la IA)'), desc)),
         h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, 'Se guarda en local/equipo (fuera de git) y viaja en el zip de local/. La IA lo consulta con la skill frap-equipo.'),
       ],
@@ -11768,6 +11905,7 @@
       { key: 'center.notes', launch: 'notes', img: 'notes', name: 'Notas', desc: 'NOTES.md de la carpeta (Alt+Shift+N)' },
       { key: 'center.code', launch: 'code', img: 'code', name: 'Editor de código', desc: 'Alt+Shift+E · si se apaga, las rutas clicadas van al editor externo' },
       { key: 'center.team', icon: '👥', name: 'Equipo', desc: 'Asignar cada sesión de IA a una persona (jefe, PM, cliente…) con su rol y descripción; la IA escribe para ella (skill frap-equipo)' },
+      { key: 'center.chat', icon: '💬', name: 'Chat', desc: 'Botón 💬 en la barra de las sesiones de IA: escribirle como una persona del equipo (cada mensaje lleva quién lo escribe y la IA responde a cada uno con ↪ #N)' },
       { key: 'center.api', launch: 'api', img: 'api', name: 'API', desc: 'Alt+Shift+R · peticiones HTTP guardadas en local/api (como Postman) y la skill frap-api para las IA' },
       { key: 'center.split', icon: '⊞', name: 'Pantalla dividida', desc: 'Botón para ver hasta 4 terminales a la vez' },
     ],

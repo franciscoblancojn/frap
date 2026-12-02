@@ -37,7 +37,13 @@ function save(people) {
   fs.writeFileSync(tmp, `${JSON.stringify({ people }, null, 2)}\n`);
   fs.renameSync(tmp, TEAM_FILE);
 }
-/** Crea o edita una persona. {id?, name, icon, role, descripcion} → la persona guardada. */
+/** «Yo»: solo una persona puede ser el usuario de FRAP; marcar a una se lo quita a las demás. */
+function onlyOneMe(people, person) {
+  if (person.yo) { for (const x of people) if (x !== person) delete x.yo; } else delete person.yo;
+}
+/** La persona que es el usuario de FRAP (switch «Yo»), o null. */
+const me = () => load().people.find((p) => p.yo) || null;
+/** Crea o edita una persona. {id?, name, icon, role, descripcion, color, yo} → la persona guardada. */
 function upsert(input) {
   const p = input && typeof input === 'object' ? input : {};
   const name = String(p.name || '').trim().slice(0, 80);
@@ -51,14 +57,15 @@ function upsert(input) {
   if (p.id) {
     person = people.find((x) => x.id === p.id);
     if (!person) throw new Error(`No existe la persona ${p.id}`);
-    Object.assign(person, { name, role, icon, descripcion, color });
+    Object.assign(person, { name, role, icon, descripcion, color, yo: !!p.yo });
   } else {
     const taken = new Set(people.map((x) => x.id));
     let id = slug(name);
     for (let i = 2; taken.has(id); i++) id = `${slug(name)}-${i}`;
-    person = { id, name, role, icon, descripcion, color, created: new Date().toISOString() };
+    person = { id, name, role, icon, descripcion, color, yo: !!p.yo, created: new Date().toISOString() };
     people.push(person);
   }
+  onlyOneMe(people, person);
   save(people);
   return person;
 }
@@ -78,9 +85,11 @@ function importPeople(list) {
       descripcion: String(raw.descripcion || '').slice(0, 4000),
       color: /^#[0-9a-f]{6}$/i.test(String(raw.color || '')) ? String(raw.color).toLowerCase() : '',
       created: raw.created || new Date().toISOString(),
+      yo: raw.yo === true,
     };
     const i = people.findIndex((x) => x.id === id);
     if (i >= 0) { people[i] = person; replaced++; } else { people.push(person); added++; }
+    onlyOneMe(people, person);
   }
   save(people);
   return { added, replaced };
@@ -152,6 +161,7 @@ sesión de IA a una persona (p. ej. una sesión para todo lo que pide su jefe).
 
 \`\`\`bash
 ${cli} quien            # persona asignada a ESTA sesión (rol y descripción), si hay
+${cli} yo               # quién del equipo es el usuario de FRAP (switch «Yo»)
 ${cli} list             # todo el equipo, por rol
 ${cli} show <nombre>    # una persona (por nombre o id)
 \`\`\`
@@ -165,6 +175,22 @@ ${cli} show <nombre>    # una persona (por nombre o id)
   con el detalle técnico necesario.
 - No inventes personas ni datos: si la persona no está en el equipo, dilo y redacta neutro.
 - La descripción es información privada del usuario: no la copies tal cual en el mensaje.
+- La persona marcada como **«Yo»** es el usuario de FRAP (con quien hablas). Si te pide un mensaje para sí mismo o
+  habla de «yo», es esa persona; no le redactes mensajes como si fuera otra.
+
+## Chat de FRAP (varias personas en la misma sesión)
+El usuario puede escribirte desde el módulo Chat de FRAP en nombre de una persona del equipo. Esos mensajes empiezan así:
+
+\`\`\`
+[💬 #12 · de Juan Pérez (Jefe) · responde empezando con «↪ #12»]
+texto del mensaje
+\`\`\`
+
+- El texto es **de esa persona**, no del usuario (salvo que diga «(yo)»: entonces es el usuario). Si no la conoces,
+  mira \`show <nombre>\` para saber su rol y cómo tratarla, y escribe tu respuesta pensando en ella.
+- **Empieza cada respuesta con \`↪ #N\`** (el número de su mensaje) en su propia línea: así FRAP muestra a qué mensaje
+  y a qué persona respondes. Si te llegan varios juntos, responde a cada uno por separado, cada parte con su \`↪ #N\`.
+- Ten en cuenta quién pidió qué: si dos personas piden cosas distintas o que chocan, dilo y pregunta al usuario.
 - **Guarda el mensaje en FRAP** con la skill frap-mensajes (\`node ${path.join(__dirname, 'frap-msg.js')} add --para "<persona>" --texto -\`,
   solo el texto del mensaje, sin notas para el usuario): el usuario lo ve en FRAP (pestaña Mensajes del panel derecho), lo copia y
   lo marca como enviado. Muéstralo también en tu respuesta.
@@ -173,6 +199,6 @@ ${cli} show <nombre>    # una persona (por nombre o id)
 const skill = require('./wordpress').skillManager('frap-equipo', SKILL_MARK, skillText);
 
 module.exports = {
-  TEAM_FILE, CLI, ROLES, sockDirFor, load, upsert, importPeople, remove, find, currentSession, ppidOf, sessionLabel,
+  TEAM_FILE, CLI, ROLES, sockDirFor, load, me, upsert, importPeople, remove, find, currentSession, ppidOf, sessionLabel,
   skillText, skillStatus: () => skill.status(), setSkill: (on) => skill.set(on),
 };
