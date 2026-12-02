@@ -437,7 +437,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -7158,6 +7158,9 @@
    * Menú de personas por rol (el mismo para asignar una sesión y para «¿quién escribe?» del Chat).
    * cur: id marcado con ✓ · onPick(id) · onClear: «Quitar asignación» (opcional) · assignTo: sesión a asignar al crear.
    */
+  /** Ícono de un rol (los roles viven en equipo.json con nombre e ícono). */
+  const roleIconOf = (name) => ((teamInfo && teamInfo.roleDefs) || []).find((r) => r.name === name)?.icon || '🏷️';
+  const ROLE_ICON_PICKS = ['👔', '📋', '💻', '🧪', '🎨', '🎧', '🤝', '👤', '🎩', '🧮', '📣', '🛒', '🚚', '📦', '💰', '📊', '🛠️', '🔒', '🌐', '📱', '🗄️', '📝', '⚖️', '🏢', '🎓', '🧑‍🏫', '🩺', '🏷️', '⭐', '🚀'];
   function personMenu(ev, { cur = null, onPick, onClear = null, assignTo = null }) {
     const people = (teamInfo && teamInfo.people) || [];
     const roles = (teamInfo && teamInfo.roles) || [];
@@ -7165,7 +7168,7 @@
     for (const r of roles) {
       const of = people.filter((p) => p.role === r);
       if (!of.length) continue;
-      items.push({ label: r, disabled: true });
+      items.push({ label: `${roleIconOf(r)} ${r}`, disabled: true });
       for (const p of of) items.push({ label: `${p.id === cur ? '✓ ' : ''}${p.icon || '👤'} ${p.name}${p.yo ? ' (yo)' : ''}`, hint: p.descripcion ? p.descripcion.split('\n')[0].slice(0, 40) : '', action: () => onPick(p.id) });
     }
     if (!people.length) items.push({ label: 'Todavía no hay nadie en el equipo', disabled: true });
@@ -7202,7 +7205,13 @@
       el.remove();
       document.removeEventListener('keydown', onKey, true);
     };
-    const onKey = (e) => { if (e.key === 'Escape' && !popMenuEl) { e.preventDefault(); e.stopPropagation(); close(); } };
+    // Esc cierra solo el de más arriba (puede haber varios: persona → nuevo rol)
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || popMenuEl) return;
+      const subs = document.querySelectorAll('.sub-modal');
+      if (subs[subs.length - 1] !== el) return;
+      e.preventDefault(); e.stopImmediatePropagation(); close();
+    };
     const el = h('div.modal.sub-modal', { onmousedown: (e) => { if (e.target === el) close(); } },
       h(`div.modal-card${cls ? `.${cls}` : ''}`,
         h('header', h('h3', title), h('span.grow'), h('button.icon', { title: 'Cerrar (Esc)', onclick: close }, '✕')),
@@ -7223,7 +7232,7 @@
       teamModal(null, assignTo);
     };
     const list = people.length ? h('div.team-list', roles.filter((r) => people.some((x) => x.role === r)).map((r) => h('div.team-group',
-      h('div.team-role', `${r} · ${people.filter((x) => x.role === r).length}`),
+      h('div.team-role', `${roleIconOf(r)} ${r} · ${people.filter((x) => x.role === r).length}`),
       h('div.team-cards', people.filter((x) => x.role === r).map((x) => h('div.team-card', { style: `--pc:${teamColor(x)}`, title: 'Clic: editar', onclick: () => personForm(x, assignTo) },
         h('div.team-card-head',
           teamAvatar(x, '.lg'),
@@ -7235,7 +7244,9 @@
     openModal({
       title: 'Equipo',
       full: true,
-      actions: [h('button.mini.primary', { title: 'Agregar una persona al equipo', onclick: () => personForm(null, assignTo) }, '＋ Nueva persona')],
+      actions: [
+        h('button.mini', { title: 'Crear, renombrar o cambiar el ícono de los roles', onclick: () => rolesModal(assignTo) }, '🏷️ Roles'),
+        h('button.mini.primary', { title: 'Agregar una persona al equipo', onclick: () => personForm(null, assignTo) }, '＋ Nueva persona')],
       body: [
         list,
         h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, 'Se guarda en local/equipo (fuera de git) y viaja en el zip de local/. La IA lo consulta con la skill frap-equipo.'),
@@ -7244,12 +7255,79 @@
     });
     if (edit || opts.form) personForm(edit || null, assignTo);
   }
+  /** Crear (r = null) o editar un rol (nombre + ícono), en un modal encima. onSaved({name, icon}) tras guardar. */
+  function roleForm(r, onSaved) {
+    const name = h('input', { value: r ? r.name : '', placeholder: 'Contador, Gerente, Proveedor…', maxlength: '40' });
+    const icon = h('input.team-icon-in', { value: r ? r.icon : '🏷️', maxlength: '8' });
+    const picks = h('div.icon-grid', ROLE_ICON_PICKS.map((ic) => h('button.icon-pick', { type: 'button', onclick: () => { icon.value = ic; } }, ic)));
+    let close = null;
+    const doSave = async () => {
+      try {
+        const saved = await Bridge.call('team.saveRole', { role: { name: name.value, icon: icon.value, ...(r ? { old: r.name } : {}) } });
+        await loadTeam();
+        toast(`Rol ${saved.icon} ${saved.name} ${r ? 'actualizado' : 'creado'}`, 'ok');
+        close();
+        if (onSaved) onSaved(saved);
+      } catch (e) { toast(e.message, 'err'); }
+    };
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSave(); });
+    close = subModal({
+      title: r ? `Editar el rol ${r.name}` : '＋ Nuevo rol',
+      cls: 'person-form',
+      body: [
+        h('div.field-row', h('div.field', { style: 'width:80px' }, h('label', 'Ícono'), icon), h('div.field.grow', h('label', 'Título'), name)),
+        picks,
+        r ? h('p.muted', { style: 'font-size:11px;margin:4px 0 0' }, 'Al renombrarlo, las personas con este rol pasan al nuevo nombre.') : null,
+      ],
+      foot: [h('span.grow'), h('button', { onclick: () => close() }, 'Cancelar'), h('button.primary', { onclick: doSave }, r ? 'Guardar' : 'Crear rol')],
+    });
+    requestAnimationFrame(() => name.focus());
+  }
+  /** Lista de roles (ícono, título, cuántas personas) con editar, quitar (si nadie lo usa) y crear. */
+  function rolesModal(assignTo) {
+    let close = null;
+    const body = h('div.roles-list');
+    const reopen = () => { teamModal(null, assignTo); rolesModal(assignTo); };
+    const paint = () => {
+      const people = (teamInfo && teamInfo.people) || [];
+      body.replaceChildren(...((teamInfo && teamInfo.roleDefs) || []).map((r) => {
+        const n = people.filter((p) => p.role === r.name).length;
+        return h('div.role-row',
+          h('span.role-ico', r.icon), h('b.grow', r.name), h('span.muted', n ? `${n} persona${n === 1 ? '' : 's'}` : 'sin personas'),
+          h('button.icon.mini', { title: 'Editar', onclick: () => roleForm(r, () => { close(); reopen(); }) }, '✎'),
+          h('button.icon.mini', { title: n ? 'Lo usan personas del equipo: cámbiales el rol antes de quitarlo' : 'Quitar el rol', disabled: n ? true : null, onclick: async () => {
+            try { await Bridge.call('team.deleteRole', { name: r.name }); await loadTeam(); toast(`Rol ${r.name} quitado`, 'ok'); paint(); } catch (e) { toast(e.message, 'err'); }
+          } }, '✕'));
+      }));
+    };
+    paint();
+    close = subModal({
+      title: '🏷️ Roles del equipo',
+      cls: 'person-form',
+      body: [body],
+      foot: [h('button', { onclick: () => roleForm(null, () => { close(); reopen(); }) }, '＋ Nuevo rol'), h('span.grow'), h('button.primary', { onclick: () => { close(); teamModal(null, assignTo); } }, 'Listo')],
+    });
+  }
   /** Crear (p = null) o editar una persona, en un segundo modal encima del equipo. Al guardar se repinta el equipo. */
   function personForm(p, assignTo) {
     const roles = (teamInfo && teamInfo.roles) || [];
     const name = h('input', { value: p ? p.name : '', placeholder: 'Juan Pérez' });
     const icon = h('input.team-icon-in', { value: p ? p.icon : '👤', maxlength: '8' });
-    const role = h('input', { value: p ? p.role : '', placeholder: 'Jefe, Project manager, Desarrollador…', list: 'team-roles' });
+    // rol: selector de los roles del equipo; «＋ Nuevo rol…» abre su modal y deja elegido el creado
+    const role = h('select');
+    const NEW_ROLE = '\u0000nuevo';
+    let lastRole = p ? p.role : (roles.includes('Desarrollador') ? 'Desarrollador' : roles[0] || 'Otro');
+    const paintRoles = () => {
+      const defs = (teamInfo && teamInfo.roleDefs) || roles.map((name) => ({ name, icon: roleIconOf(name) }));
+      role.replaceChildren(...defs.map((r) => h('option', { value: r.name }, `${r.icon} ${r.name}`)), h('option', { value: NEW_ROLE }, '＋ Nuevo rol…'));
+      role.value = lastRole;
+    };
+    paintRoles();
+    role.addEventListener('change', () => {
+      if (role.value !== NEW_ROLE) { lastRole = role.value; return; }
+      role.value = lastRole;
+      roleForm(null, (saved) => { lastRole = saved.name; paintRoles(); });
+    });
     const desc = h('textarea.team-desc', { rows: '5', placeholder: 'Lo que la IA debe saber: cómo le gusta que le pidan las cosas, qué no hace (p. ej. no le gusta que le pidan cosas por ssh), idioma, nivel técnico…' });
     desc.value = p ? p.descripcion || '' : '';
     let color = p && p.color ? p.color : '';
@@ -7269,7 +7347,7 @@
     let close = null;
     const doSave = async () => {
       try {
-        const saved = await Bridge.call('team.save', { person: { id: p ? p.id : undefined, name: name.value, icon: icon.value, role: role.value || 'Otro', descripcion: desc.value, color, yo: yo.checked } });
+        const saved = await Bridge.call('team.save', { person: { id: p ? p.id : undefined, name: name.value, icon: icon.value, role: lastRole || 'Otro', descripcion: desc.value, color, yo: yo.checked } });
         await loadTeam();
         // solo se asigna a la sesión desde la que se abrió si no tenía a nadie: nunca pisa una asignación
         if (assignTo && !p && !(assignTo.info.meta || {}).person) await teamAssign(assignTo, saved.id);
@@ -7284,7 +7362,6 @@
       cls: 'person-form',
       body: [
         h('div.field-row', h('div.team-preview', preview), h('div.field', { style: 'width:80px' }, h('label', 'Ícono'), icon), h('div.field.grow', h('label', 'Nombre'), name), h('div.field.grow', h('label', 'Rol'), role)),
-        h('datalist', { id: 'team-roles' }, roles.map((r) => h('option', { value: r }))),
         picks,
         h('label.muted.team-sub', 'Color (para distinguirla en el panel izquierdo)'), colors,
         h('label.team-yo-sw', { title: 'Marca cuál de las personas del equipo eres tú: la IA lo sabe (frap-team yo) y el Chat la elige por defecto. Solo puede haber una' }, yo, ' Yo — esta persona soy yo'),

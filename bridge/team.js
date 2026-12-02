@@ -16,6 +16,9 @@ const TEAM_DIR = path.join(LOCAL_DIR, 'equipo');
 const TEAM_FILE = path.join(TEAM_DIR, 'equipo.json');
 const CLI = path.join(__dirname, 'frap-team.js');
 const ROLES = ['Jefe', 'Project manager', 'Desarrollador', 'QA', 'Diseño', 'Soporte', 'Cliente', 'Otro'];
+// íconos de los roles de siempre (los que se crean la primera vez); un rol nuevo sin ícono lleva 🏷️
+const ROLE_ICONS = { Jefe: '👔', 'Project manager': '📋', Desarrollador: '💻', QA: '🧪', 'Diseño': '🎨', Soporte: '🎧', Cliente: '🤝', Otro: '👤' };
+const roleIcon = (name, icon) => String(icon || ROLE_ICONS[name] || '🏷️').trim().slice(0, 8) || '🏷️';
 
 /** Carpeta de las sesiones de FRAP (sockets y meta). La misma fórmula en el bridge y en los CLI. */
 function sockDirFor(frapHome) {
@@ -25,17 +28,71 @@ function sockDirFor(frapHome) {
 
 const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'persona';
 
-function load() {
-  let d = {};
-  try { d = JSON.parse(fs.readFileSync(TEAM_FILE, 'utf8')); } catch (_) { /* sin equipo todavía */ }
-  const people = (Array.isArray(d.people) ? d.people : []).filter((p) => p && p.id && p.name);
-  return { people, roles: [...new Set([...ROLES, ...people.map((p) => p.role).filter(Boolean)])] };
+function readFile() {
+  try { return JSON.parse(fs.readFileSync(TEAM_FILE, 'utf8')) || {}; } catch (_) { return {}; } // sin equipo todavía
 }
-function save(people) {
+/**
+ * → {people, roles: [nombres], roleDefs: [{name, icon}], rolesSaved}. Los roles viven en equipo.json (roles: [{name, icon}]);
+ * si el archivo aún no los tiene, salen de los de siempre + los que usan las personas (rolesSaved = false).
+ */
+function load() {
+  const d = readFile();
+  const people = (Array.isArray(d.people) ? d.people : []).filter((p) => p && p.id && p.name);
+  const saved = Array.isArray(d.roles);
+  const defs = [];
+  const seen = new Set();
+  const add = (name, icon) => {
+    const n = String(name || '').trim().slice(0, 40);
+    if (!n || seen.has(n.toLowerCase())) return;
+    seen.add(n.toLowerCase());
+    defs.push({ name: n, icon: roleIcon(n, icon) });
+  };
+  if (saved) { for (const r of d.roles) if (r) add(typeof r === 'string' ? r : r.name, r.icon); } else { for (const r of ROLES) add(r); }
+  for (const p of people) add(p.role); // un rol que usa alguien siempre está en la lista
+  return { people, roles: defs.map((r) => r.name), roleDefs: defs, rolesSaved: saved };
+}
+function save(people, roleDefs) {
   fs.mkdirSync(TEAM_DIR, { recursive: true });
+  const roles = roleDefs || load().roleDefs;
   const tmp = `${TEAM_FILE}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify({ people }, null, 2)}\n`);
+  fs.writeFileSync(tmp, `${JSON.stringify({ roles, people }, null, 2)}\n`);
   fs.renameSync(tmp, TEAM_FILE);
+}
+/** La primera vez: guarda en equipo.json los roles que ya se usan (con sus íconos), para poder editarlos. */
+function ensureRoles() {
+  const t = load();
+  if (!t.rolesSaved && fs.existsSync(TEAM_FILE)) save(t.people, t.roleDefs);
+}
+/**
+ * Crea o edita un rol. {name, icon, old?}: con old (el nombre actual) lo renombra y cambia el rol de sus personas.
+ * → {name, icon}
+ */
+function saveRole(input) {
+  const r = input && typeof input === 'object' ? input : {};
+  const name = String(r.name || '').trim().slice(0, 40);
+  if (!name) throw new Error('El nombre del rol es obligatorio');
+  const icon = roleIcon(name, r.icon);
+  const { people, roleDefs } = load();
+  const old = r.old ? String(r.old) : '';
+  const clash = roleDefs.find((x) => x.name.toLowerCase() === name.toLowerCase() && x.name !== old);
+  if (clash) throw new Error(`Ya existe el rol «${clash.name}»`);
+  if (old) {
+    const cur = roleDefs.find((x) => x.name === old);
+    if (!cur) throw new Error(`No existe el rol «${old}»`);
+    Object.assign(cur, { name, icon });
+    for (const p of people) if (p.role === old) p.role = name;
+  } else roleDefs.push({ name, icon });
+  save(people, roleDefs);
+  return { name, icon };
+}
+/** Quita un rol que nadie usa. */
+function deleteRole(name) {
+  const { people, roleDefs } = load();
+  if (!roleDefs.some((x) => x.name === name)) throw new Error(`No existe el rol «${name}»`);
+  const using = people.filter((p) => p.role === name);
+  if (using.length) throw new Error(`El rol «${name}» lo tiene(n) ${using.map((p) => p.name).join(', ')}: cámbiales el rol antes de quitarlo`);
+  save(people, roleDefs.filter((x) => x.name !== name));
+  return true;
 }
 /** «Yo»: solo una persona puede ser el usuario de FRAP; marcar a una se lo quita a las demás. */
 function onlyOneMe(people, person) {
@@ -199,6 +256,6 @@ texto del mensaje
 const skill = require('./wordpress').skillManager('frap-equipo', SKILL_MARK, skillText);
 
 module.exports = {
-  TEAM_FILE, CLI, ROLES, sockDirFor, load, me, upsert, importPeople, remove, find, currentSession, ppidOf, sessionLabel,
+  TEAM_FILE, CLI, ROLES, ROLE_ICONS, sockDirFor, load, me, upsert, ensureRoles, saveRole, deleteRole, importPeople, remove, find, currentSession, ppidOf, sessionLabel,
   skillText, skillStatus: () => skill.status(), setSkill: (on) => skill.set(on),
 };

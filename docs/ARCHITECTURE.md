@@ -446,6 +446,8 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 | `msgs.skill` / `msgs.setSkill` | — / `{on}` | estado / instala o quita la skill `frap-mensajes` |
 | `team.list` | — | `{file, cli, skill, roles, people: [{id, name, icon, role, descripcion}]}` |
 | `team.save` | `{person: {id?, name, icon, role, descripcion, color?, yo?}}` | crea (sin id; el id sale del nombre) o edita una persona. `yo: true` la marca como el usuario de FRAP y se lo quita a las demás (solo una); `frap-team yo` la dice |
+| `team.saveRole` | `{role: {name, icon, old?}}` | crea un rol del equipo (título + ícono) o, con `old`, lo renombra / le cambia el ícono (sus personas pasan al nuevo nombre). Los roles viven en `equipo.json` (`roles: [{name, icon}]`); `team.list` los guarda la primera vez (los de siempre + los que se usan) y los devuelve en `roleDefs` (`roles` sigue siendo la lista de nombres) |
+| `team.deleteRole` | `{name}` | quita un rol; error si alguna persona lo tiene |
 | `team.delete` | `{id}` | la borra y la quita de las sesiones asignadas (`meta.person`) |
 | `team.import` | `{people}` | importa personas de un export .json conservando su id (mismo id = se reemplaza). `{added, replaced}` |
 | `team.skill` / `team.setSkill` | — / `{on}` | estado / instala o quita la skill `frap-equipo` |

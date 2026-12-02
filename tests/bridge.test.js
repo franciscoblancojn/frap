@@ -377,6 +377,20 @@ test('team.*: equipo en local/equipo, sesión asignada (meta.person) y frap-team
   assert.deepEqual(yos, ['nuevo']);
   const yoOut = await new Promise((resolve) => execFile(process.execPath, [cli, 'yo'], { env: { ...process.env, FRAP_LOCAL: path.join(root, 'local') } }, (err, stdout) => resolve(stdout)));
   assert.match(yoOut, /usuario de FRAP es:\n.*Nuevo — QA · es el usuario/);
+  // roles con ícono: se guardan la primera vez (los de siempre + los usados), se crean, renombran (cambia el de sus personas) y se quitan si nadie los usa
+  const tl = await client.call('team.list');
+  assert.equal(tl.roleDefs.find((r) => r.name === 'Jefe').icon, '👔');
+  assert.ok(tl.roleDefs.some((r) => r.name === 'Gerente'), 'el rol que usa alguien está en la lista');
+  assert.ok(Array.isArray(JSON.parse(fs.readFileSync(path.join(root, 'local', 'equipo', 'equipo.json'), 'utf8')).roles), 'quedan guardados');
+  assert.deepEqual(await client.call('team.saveRole', { role: { name: 'Contador', icon: '🧮' } }), { name: 'Contador', icon: '🧮' });
+  await assert.rejects(client.call('team.saveRole', { role: { name: 'contador' } }), /Ya existe/);
+  await client.call('team.saveRole', { role: { old: 'Gerente', name: 'Director', icon: '🎩' } });
+  assert.equal((await client.call('team.list')).people.find((p) => p.id === 'juan-perez').role, 'Director');
+  await assert.rejects(client.call('team.deleteRole', { name: 'Director' }), /cámbiales el rol/);
+  await client.call('team.deleteRole', { name: 'Contador' });
+  assert.ok(!(await client.call('team.list')).roles.includes('Contador'));
+  const listOut = await new Promise((resolve) => execFile(process.execPath, [cli, 'list'], { env: { ...process.env, FRAP_LOCAL: path.join(root, 'local') } }, (err, stdout) => resolve(stdout)));
+  assert.match(listOut, /## 🎩 Director/);
   // borrar una persona la quita de las sesiones asignadas
   const s2 = await client.call('session.create', { cwd: root, meta: { kind: 'claude', person: otro.id } });
   await client.call('team.delete', { id: otro.id });

@@ -20,7 +20,7 @@ const card = (p) => `${p.icon || '👤'} ${p.name} — ${p.role}${p.yo ? ' · es
 function main(argv) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === 'help' || cmd === '--help') { console.log(USAGE); return; }
-  const { people, roles } = team.load();
+  const { people, roles, roleDefs } = team.load();
   if (cmd === 'sesion' || cmd === 'sesión' || cmd === 'session') {
     const s = team.currentSession(FRAP_HOME);
     if (!s) { console.log('(esta terminal no es una sesión de FRAP)'); return; }
@@ -48,7 +48,7 @@ function main(argv) {
     for (const r of roles) {
       const of = people.filter((p) => p.role === r);
       if (!of.length) continue;
-      console.log(`## ${r}`);
+      console.log(`## ${(roleDefs.find((d) => d.name === r) || {}).icon || ''} ${r}`.replace('##  ', '## '));
       for (const p of of) console.log(card(p));
       console.log('');
     }

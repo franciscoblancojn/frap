@@ -2030,7 +2030,9 @@ const ops = {
   'api.setSkill': ({ on }) => apiReq.setSkill(!!on),
   // ----- módulo Equipo: personas (local/equipo/equipo.json) y a quién está asignada cada sesión (meta.person) -----
   /** {file, cli, skill, roles, people: [{id, name, icon, role, descripcion}]} */
-  'team.list': () => ({ file: team.TEAM_FILE, cli: team.CLI, skill: team.skillStatus(), ...team.load() }),
+  'team.list': () => { team.ensureRoles(); return { file: team.TEAM_FILE, cli: team.CLI, skill: team.skillStatus(), ...team.load() }; },
+  'team.saveRole': ({ role }) => team.saveRole(role),
+  'team.deleteRole': ({ name }) => team.deleteRole(String(name || '')),
   /** Crea (sin id) o edita una persona. → la persona */
   'team.save': ({ person }) => team.upsert(person),
   /** Borra una persona y la quita de las sesiones asignadas a ella. */
