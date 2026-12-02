@@ -6227,10 +6227,15 @@
   /** Persona destinataria (del Equipo si está; si no, solo el nombre). */
   const msgPerson = (m) => teamPerson(m.person) || (m.para ? { name: m.para, icon: '👤', role: '' } : null);
   /** Texto para pegar en WhatsApp: ícono y nombre de la sesión en negrita, salto de línea y el mensaje. */
+  /** Sin los comentarios HTML (<!-- Destino… -->, <!-- URL… -->): son notas de la IA, no parte del mensaje. */
+  const stripComments = (md) => String(md).split(/(```[\s\S]*?```)/).map((part, i) => (i % 2 ? part : part.replace(/^[ \t]*<!--[\s\S]*?-->[ \t]*(\r?\n|$)/gm, '').replace(/ ?<!--[\s\S]*?-->/g, ''))).join('').replace(/^\s*\n/, '').replace(/\n{3,}/g, '\n\n').trim();
   function msgClipboard(m) {
+    const texto = stripComments(m.texto);
+    // PR: se pega en GitHub/GitLab, que entienden Markdown: tal cual, sin el encabezado de la sesión
+    if (m.tipo === 'pr') return texto;
     const si = m.session ? todoSessInfo(m) : null;
     const name = si ? String(si.title || '').replace(/^[^\p{L}\p{N}]+/u, '').trim() : ''; // sin el ✳ de actividad de claude
-    let body = toWhatsApp(m.texto);
+    let body = toWhatsApp(texto);
     if (m.pr && m.pr.url && !m.texto.includes(m.pr.url)) body += `\n${m.pr.url}`;
     return `${name ? `${iconText(si.icon) || '📌'} *${name}*\n` : ''}${body}`;
   }

@@ -17,6 +17,7 @@
 - [x] Terminales: los enlaces de pull/merge request dan un botón «🔀 Generar PR · rama → base» o «↗ Abrir PR #N» (GitHub, GitLab, Bitbucket) que abre el enlace en otra pestaña
 - [x] Terminales de IA: si la respuesta trae la ruta de un mensaje listo (mensajes/…md), aparece «📋 Copiar último mensaje»; la skill frap-equipo guarda así los mensajes
 - [x] Mensajes sin duplicar: si la IA guarda el mismo mensaje con `frap-msg add` y en un archivo `mensajes/…md`, queda uno solo (en cualquier orden)
+- [x] Copiar un mensaje quita los comentarios `<!-- Destino/URL/Título -->` de la IA; los de PR se copian en Markdown, sin el encabezado de la sesión (van a GitHub, no a WhatsApp)
 - [x] Pendientes: al marcar uno como hecho, su sesión de IA (si sigue abierta) recibe un aviso con lo que quedó desbloqueado
 - [x] Módulo «Mensajes» (pestaña del panel derecho): mensajes para personas y de PR (review, aprobado, cambios, comentario, merge) que la IA guarda con `frap-msg` (skill `frap-mensajes`), vinculados a su sesión; filtros por persona, sesión, tipo, sección y enviados; editar, copiar (WhatsApp) y marcar enviado. Reemplaza el «Copiar mensaje» encima de «Hablar»
 - [x] Notas: cada sección guardada por la IA lleva el ícono y el nombre de su sesión (`frap-team sesion`); la skill frap-notes se actualiza sola al arrancar el bridge
