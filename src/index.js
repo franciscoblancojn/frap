@@ -2209,9 +2209,13 @@
   // Modales
   // ======================================================================
   let modalClose = null;
-  function openModal({ title, body, foot = [], wide = false, onClose }) {
+  /** full: casi toda la pantalla (10px por lado). actions: botones fijos en la cabecera, a la izquierda de ✕. */
+  function openModal({ title, body, foot = [], wide = false, full = false, actions = [], onClose }) {
     if (modalClose) modalClose(true);
     $('#modal-title').textContent = title;
+    $('#modal-actions').replaceChildren(...[].concat(actions).filter(Boolean));
+    $('#modal').classList.toggle('full', full);
+    $('.modal-card').classList.toggle('full', full);
     $('#modal-body').replaceChildren(...[].concat(body).flat().filter(Boolean)); // como h(): sin null/false
     $('#modal-foot').replaceChildren(...foot.filter(Boolean));
     $('.modal-card').classList.toggle('wide', wide);
@@ -6601,20 +6605,27 @@
     const people = (teamInfo && teamInfo.people) || [];
     // se respeta lo que elegiste mientras escribes ese mensaje; al enviarlo vuelve al de por defecto
     const cur = r.picked && people.some((p) => p.id === r.picked) ? r.picked : chatDefaultFrom(t);
-    r.from.replaceChildren(...(people.length ? people.map((p) => h('option', { value: p.id }, `${p.icon || '👤'} ${p.name}${p.yo ? ' (yo)' : ` · ${p.role}`}`)) : [h('option', { value: '' }, '(agrega personas en Equipo)')]));
-    r.from.value = cur;
     const p = teamPerson(cur);
+    r.fromId = p ? p.id : '';
+    r.from.style.setProperty('--pc', p ? teamColor(p) : '');
+    r.from.replaceChildren(...(p ? [teamAvatar(p, '.sm'), h('span.tr-from-name', { style: `color:${teamColor(p)}` }, `${p.name}${p.yo ? ' (yo)' : ''}`)] : [h('span.tr-from-name', '＋ Equipo')]), h('span.muted', '▾'));
     r.input.placeholder = p ? `Escribe como ${p.name}… (Enter envía · Shift+Enter: nueva línea)` : 'Agrega personas en Equipo para usar el Chat';
   }
   /** codex / opencode (sin vista de lectura): modal «¿quién escribe?» + mensaje, que se escribe en la terminal. */
   function chatModal(t) {
     const people = (teamInfo && teamInfo.people) || [];
     if (!people.length) { toast('Agrega personas en Equipo para usar el Chat', 'err'); return; }
-    const from = h('select', people.map((p) => h('option', { value: p.id }, `${p.icon || '👤'} ${p.name}${p.yo ? ' (yo)' : ` · ${p.role}`}`)));
-    from.value = chatDefaultFrom(t);
+    let fromId = chatDefaultFrom(t);
+    const from = h('button.tr-from', { type: 'button', title: '¿Quién escribe este mensaje?', onclick: (e) => personMenu(e, { cur: fromId, onPick: (id) => { fromId = id; paintFrom(); } }) });
+    const paintFrom = () => {
+      const p = teamPerson(fromId);
+      from.style.setProperty('--pc', p ? teamColor(p) : '');
+      from.replaceChildren(...(p ? [teamAvatar(p, '.sm'), h('span.tr-from-name', { style: `color:${teamColor(p)}` }, `${p.name}${p.yo ? ' (yo)' : ` · ${p.role}`}`)] : []), h('span.muted', '▾'));
+    };
+    paintFrom();
     const text = h('textarea', { rows: '5', placeholder: 'Mensaje (Ctrl+Enter envía)' });
     const send = () => {
-      const p = teamPerson(from.value);
+      const p = teamPerson(fromId);
       const body = text.value.replace(/\s+$/, '');
       if (!p || !body) return;
       const msg = chatWrap(p, body);
@@ -6670,7 +6681,7 @@
       // barra de estado: la línea de abajo de claude (modo, procesos en segundo plano…) y la lista de esos procesos
       r.bgList = h('div.tr-bg-list.hidden');
       r.bgBar = h('div.tr-bg', { title: 'Estado de claude (su línea de abajo en la terminal)' });
-      r.from = h('select.tr-from', { title: '¿Quién escribe este mensaje? La IA lo recibe con su nombre y rol', onchange: () => { r.picked = r.from.value; chatPaintCompose(t); } });
+      r.from = h('button.tr-from', { type: 'button', title: '¿Quién escribe este mensaje? La IA lo recibe con su nombre y rol', onclick: (e) => personMenu(e, { cur: r.fromId, onPick: (id) => { r.picked = id; chatPaintCompose(t); } }) });
       r.el = h('div.term-reader', r.list, r.bgList, r.bgBar,
         h('div.tr-compose', r.from, r.input,
           h('button.mini', { title: 'Enviar a la terminal (Enter)', onclick: () => readerSend(t) }, '➤'),
@@ -6690,7 +6701,7 @@
     if (!text) return;
     let who = null;
     if (r.chat) {
-      who = teamPerson(r.from.value);
+      who = teamPerson(r.fromId);
       if (!who) { toast('Elige quién escribe (agrega personas en Equipo)', 'err'); return; }
       text = chatWrap(who, text);
       r.picked = null; // el siguiente mensaje vuelve a la persona de la sesión (o «Yo»)
@@ -7143,8 +7154,11 @@
   }
 
   /** Menú del equipo por rol: asignar, quitar, agregar persona o ver el equipo. */
-  function teamMenu(ev, t) {
-    const cur = (t.info.meta || {}).person || null;
+  /**
+   * Menú de personas por rol (el mismo para asignar una sesión y para «¿quién escribe?» del Chat).
+   * cur: id marcado con ✓ · onPick(id) · onClear: «Quitar asignación» (opcional) · assignTo: sesión a asignar al crear.
+   */
+  function personMenu(ev, { cur = null, onPick, onClear = null, assignTo = null }) {
     const people = (teamInfo && teamInfo.people) || [];
     const roles = (teamInfo && teamInfo.roles) || [];
     const items = [];
@@ -7152,15 +7166,18 @@
       const of = people.filter((p) => p.role === r);
       if (!of.length) continue;
       items.push({ label: r, disabled: true });
-      for (const p of of) items.push({ label: `${p.id === cur ? '✓ ' : ''}${p.icon || '👤'} ${p.name}`, hint: p.descripcion ? p.descripcion.split('\n')[0].slice(0, 40) : '', action: () => teamAssign(t, p.id) });
+      for (const p of of) items.push({ label: `${p.id === cur ? '✓ ' : ''}${p.icon || '👤'} ${p.name}${p.yo ? ' (yo)' : ''}`, hint: p.descripcion ? p.descripcion.split('\n')[0].slice(0, 40) : '', action: () => onPick(p.id) });
     }
     if (!people.length) items.push({ label: 'Todavía no hay nadie en el equipo', disabled: true });
     items.push('-');
-    if (cur) items.push({ label: 'Quitar asignación', action: () => teamAssign(t, null) });
-    items.push({ label: '＋ Agregar persona…', action: () => teamModal(null, t) });
+    if (cur && onClear) items.push({ label: 'Quitar asignación', action: onClear });
+    items.push({ label: '＋ Agregar persona…', action: () => teamModal(null, assignTo, { form: true }) });
     if (people.length) items.push({ label: '👥 Ver equipo…', action: () => teamModal() });
     const r = ev.currentTarget.getBoundingClientRect();
     popMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault() {}, stopPropagation() {} }, items);
+  }
+  function teamMenu(ev, t) {
+    personMenu(ev, { cur: (t.info.meta || {}).person || null, onPick: (id) => teamAssign(t, id), onClear: () => teamAssign(t, null), assignTo: t });
   }
   async function teamAssign(t, personId) {
     try {
@@ -7173,15 +7190,67 @@
       toast(p ? `Sesión asignada a ${p.name}: la IA lo tendrá en cuenta (skill frap-equipo)` : 'Sesión sin asignar', 'ok');
     } catch (e) { toast(e.message, 'err'); }
   }
-  /** Modal del equipo: lista por rol con editar/borrar y formulario para crear o editar. `assignTo`: al crear, asignar esa sesión (solo si no tiene persona). */
-  function teamModal(edit, assignTo) {
+  /**
+   * Segundo modal, encima del que está abierto (que no se cierra): {title, body, foot} → close().
+   * Esc o clic fuera lo cierran solo a él.
+   */
+  function subModal({ title, body, foot = [], cls = '' }) {
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      el.remove();
+      document.removeEventListener('keydown', onKey, true);
+    };
+    const onKey = (e) => { if (e.key === 'Escape' && !popMenuEl) { e.preventDefault(); e.stopPropagation(); close(); } };
+    const el = h('div.modal.sub-modal', { onmousedown: (e) => { if (e.target === el) close(); } },
+      h(`div.modal-card${cls ? `.${cls}` : ''}`,
+        h('header', h('h3', title), h('span.grow'), h('button.icon', { title: 'Cerrar (Esc)', onclick: close }, '✕')),
+        h('div.sub-modal-body', [].concat(body).flat().filter(Boolean)),
+        foot.length ? h('footer.sub-modal-foot', foot.filter(Boolean)) : null));
+    document.body.append(el);
+    document.addEventListener('keydown', onKey, true);
+    return close;
+  }
+
+  /** Modal del equipo: roles en vertical y cada persona en una tarjeta. Crear y editar van en un segundo modal encima. `assignTo`: al crear, asignar esa sesión (solo si no tiene persona). opts.form: abrir ya el de «Nueva persona». */
+  function teamModal(edit, assignTo, opts = {}) {
     const people = (teamInfo && teamInfo.people) || [];
     const roles = (teamInfo && teamInfo.roles) || [];
-    const p = edit || null;
+    const del = async (x) => {
+      if (!(await confirmBox(`¿Quitar a ${x.name} del equipo?`, 'Las sesiones asignadas a esta persona quedan sin asignar.'))) { teamModal(null, assignTo); return; }
+      try { await Bridge.call('team.delete', { id: x.id }); await loadTeam(); } catch (e) { toast(e.message, 'err'); }
+      teamModal(null, assignTo);
+    };
+    const list = people.length ? h('div.team-list', roles.filter((r) => people.some((x) => x.role === r)).map((r) => h('div.team-group',
+      h('div.team-role', `${r} · ${people.filter((x) => x.role === r).length}`),
+      h('div.team-cards', people.filter((x) => x.role === r).map((x) => h('div.team-card', { style: `--pc:${teamColor(x)}`, title: 'Clic: editar', onclick: () => personForm(x, assignTo) },
+        h('div.team-card-head',
+          teamAvatar(x, '.lg'),
+          h('div.team-card-name', h('b', { style: `color:${teamColor(x)}` }, x.name), x.yo ? h('span.team-yo', { title: 'Eres tú: la IA lo sabe con la skill frap-equipo' }, 'yo') : null),
+          h('button.icon.mini', { title: 'Editar', onclick: (e) => { e.stopPropagation(); personForm(x, assignTo); } }, '✎'),
+          h('button.icon.mini', { title: 'Quitar del equipo', onclick: (e) => { e.stopPropagation(); del(x); } }, '✕')),
+        x.descripcion ? h('div.muted.team-row-desc', x.descripcion) : h('div.muted.team-row-desc', h('i', 'Sin descripción'))))))))
+      : h('p.muted', 'Todavía no hay nadie. Agrega a tu jefe, PM, compañeros o clientes con «＋ Nueva persona»: la IA escribirá para cada uno respetando su descripción.');
+    openModal({
+      title: 'Equipo',
+      full: true,
+      actions: [h('button.mini.primary', { title: 'Agregar una persona al equipo', onclick: () => personForm(null, assignTo) }, '＋ Nueva persona')],
+      body: [
+        list,
+        h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, 'Se guarda en local/equipo (fuera de git) y viaja en el zip de local/. La IA lo consulta con la skill frap-equipo.'),
+      ],
+      foot: [],
+    });
+    if (edit || opts.form) personForm(edit || null, assignTo);
+  }
+  /** Crear (p = null) o editar una persona, en un segundo modal encima del equipo. Al guardar se repinta el equipo. */
+  function personForm(p, assignTo) {
+    const roles = (teamInfo && teamInfo.roles) || [];
     const name = h('input', { value: p ? p.name : '', placeholder: 'Juan Pérez' });
     const icon = h('input.team-icon-in', { value: p ? p.icon : '👤', maxlength: '8' });
     const role = h('input', { value: p ? p.role : '', placeholder: 'Jefe, Project manager, Desarrollador…', list: 'team-roles' });
-    const desc = h('textarea.team-desc', { rows: '4', placeholder: 'Lo que la IA debe saber: cómo le gusta que le pidan las cosas, qué no hace (p. ej. no le gusta que le pidan cosas por ssh), idioma, nivel técnico…' });
+    const desc = h('textarea.team-desc', { rows: '5', placeholder: 'Lo que la IA debe saber: cómo le gusta que le pidan las cosas, qué no hace (p. ej. no le gusta que le pidan cosas por ssh), idioma, nivel técnico…' });
     desc.value = p ? p.descripcion || '' : '';
     let color = p && p.color ? p.color : '';
     const yo = h('input', { type: 'checkbox' });
@@ -7197,6 +7266,7 @@
     name.addEventListener('input', paintPreview);
     icon.addEventListener('input', paintPreview);
     paintPreview();
+    let close = null;
     const doSave = async () => {
       try {
         const saved = await Bridge.call('team.save', { person: { id: p ? p.id : undefined, name: name.value, icon: icon.value, role: role.value || 'Otro', descripcion: desc.value, color, yo: yo.checked } });
@@ -7204,37 +7274,23 @@
         // solo se asigna a la sesión desde la que se abrió si no tenía a nadie: nunca pisa una asignación
         if (assignTo && !p && !(assignTo.info.meta || {}).person) await teamAssign(assignTo, saved.id);
         toast(`${saved.name} ${p ? 'actualizado' : 'agregado al equipo'}`, 'ok');
-        teamModal(null, null); // vuelve a la lista
+        close();
+        teamModal(null, assignTo); // repinta el equipo de detrás
       } catch (e) { toast(e.message, 'err'); }
     };
-    const del = async (x) => {
-      if (!(await confirmBox(`¿Quitar a ${x.name} del equipo?`, 'Las sesiones asignadas a esta persona quedan sin asignar.'))) { teamModal(); return; }
-      try { await Bridge.call('team.delete', { id: x.id }); await loadTeam(); } catch (e) { toast(e.message, 'err'); }
-      teamModal();
-    };
-    const list = people.length ? h('div.team-list', roles.filter((r) => people.some((x) => x.role === r)).map((r) => h('div.team-group',
-      h('div.team-role', r),
-      people.filter((x) => x.role === r).map((x) => h(`div.team-row${p && p.id === x.id ? '.editing' : ''}`,
-        teamAvatar(x, '.lg'),
-        h('div.team-row-main', h('b', { style: `color:${teamColor(x)}` }, x.name), x.yo ? h('span.team-yo', { title: 'Eres tú: la IA lo sabe con la skill frap-equipo' }, 'yo') : null, x.descripcion ? h('div.muted.team-row-desc', x.descripcion) : null),
-        h('button.icon.mini', { title: 'Editar', onclick: () => teamModal(x, null) }, '✎'),
-        h('button.icon.mini', { title: 'Quitar del equipo', onclick: () => del(x) }, '✕')))))) : h('p.muted', 'Todavía no hay nadie. Agrega a tu jefe, PM, compañeros o clientes: la IA escribirá para cada uno respetando su descripción.');
-    openModal({
-      title: p ? `Editar · ${p.name}` : 'Equipo',
-      wide: true,
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSave(); });
+    close = subModal({
+      title: p ? `Editar a ${p.name}` : '＋ Nueva persona',
+      cls: 'person-form',
       body: [
-        list,
-        h('div.team-form',
-          h('div.team-form-title', p ? `Editar a ${p.name}` : '＋ Nueva persona'),
-          h('div.field-row', h('div.team-preview', preview), h('div.field', { style: 'width:80px' }, h('label', 'Ícono'), icon), h('div.field.grow', h('label', 'Nombre'), name), h('div.field.grow', h('label', 'Rol'), role)),
-          h('datalist', { id: 'team-roles' }, roles.map((r) => h('option', { value: r }))),
-          picks,
-          h('label.muted.team-sub', 'Color (para distinguirla en el panel izquierdo)'), colors,
-          h('label.team-yo-sw', { title: 'Marca cuál de las personas del equipo eres tú: la IA lo sabe (frap-team yo) y el Chat la elige por defecto. Solo puede haber una' }, yo, ' Yo — esta persona soy yo'),
-          h('div.field', h('label', 'Descripción (la lee la IA)'), desc)),
-        h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, 'Se guarda en local/equipo (fuera de git) y viaja en el zip de local/. La IA lo consulta con la skill frap-equipo.'),
+        h('div.field-row', h('div.team-preview', preview), h('div.field', { style: 'width:80px' }, h('label', 'Ícono'), icon), h('div.field.grow', h('label', 'Nombre'), name), h('div.field.grow', h('label', 'Rol'), role)),
+        h('datalist', { id: 'team-roles' }, roles.map((r) => h('option', { value: r }))),
+        picks,
+        h('label.muted.team-sub', 'Color (para distinguirla en el panel izquierdo)'), colors,
+        h('label.team-yo-sw', { title: 'Marca cuál de las personas del equipo eres tú: la IA lo sabe (frap-team yo) y el Chat la elige por defecto. Solo puede haber una' }, yo, ' Yo — esta persona soy yo'),
+        h('div.field', h('label', 'Descripción (la lee la IA)'), desc),
       ],
-      foot: [p ? h('button', { onclick: () => teamModal(null, assignTo) }, 'Cancelar edición') : null, h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cerrar'), h('button.primary', { onclick: doSave }, p ? 'Guardar cambios' : 'Agregar')],
+      foot: [h('span.grow'), h('button', { onclick: () => close() }, 'Cancelar'), h('button.primary', { onclick: doSave }, p ? 'Guardar cambios' : 'Agregar')],
     });
     requestAnimationFrame(() => name.focus());
   }
