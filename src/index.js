@@ -136,6 +136,7 @@
     sections: [{ id: 'all', icon: '🗂️', title: 'Todas', desc: 'Todas las carpetas', display: 'both' }],
     modules: { off: [] }, // módulos de la UI apagados (Ajustes → Módulos); vacío = todo activado
     rtabs: { order: [], custom: {} }, // pestañas del panel derecho: orden (arrastrando) e ícono/título/descripción propios
+    listOrder: {}, // orden (arrastrando ⠿) de las listas que vienen del bridge: {dbs: [ids], ssh: [ids], wp: [ids], ave: [ids]}
     settings: {
       fontSize: 13,
       editor: 'frap', // rutas clicadas en la terminal: 'frap' = editor de código de FRAP; si no, un comando (code, cursor…)
@@ -196,6 +197,7 @@
     if (!st.rtabs || typeof st.rtabs !== 'object') st.rtabs = { order: [], custom: {} };
     if (!Array.isArray(st.rtabs.order)) st.rtabs.order = [];
     if (!st.rtabs.custom || typeof st.rtabs.custom !== 'object') st.rtabs.custom = {};
+    if (!st.listOrder || typeof st.listOrder !== 'object' || Array.isArray(st.listOrder)) st.listOrder = {};
     if (!Array.isArray(st.views)) st.views = [];
     st.views = st.views.filter((v) => v && ['git', 'db', 'sftp', 'notes', 'code', 'api'].includes(v.kind) && v.projectId && v.data);
     for (const kind of ['git', 'db', 'sftp']) {
@@ -437,7 +439,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -1635,6 +1637,90 @@
     }, '＋');
   }
 
+  // ---------- reordenar tarjetas del panel derecho (asa ⠿) ----------
+  // sortable(tarjeta, grupo, clave, onMove) le pone el asa y el arrastre: solo se suelta sobre otra tarjeta del mismo grupo
+  // y onMove(desde, hacia, después) cambia el orden. Las listas del estado (páginas, acciones…) se reordenan en su array
+  // (moveInState); las que vienen del bridge (BD, SSH, WordPress, Aveonline) guardan su orden en state.listOrder (inOrder).
+  let cardDrag = null; // {group, key, el}
+  function clearCardMarks() { for (const el of $$('.card-drop-before, .card-drop-after')) el.classList.remove('card-drop-before', 'card-drop-after'); }
+  function sortable(el, group, key, onMove, holder) {
+    const handle = h('span.drag-handle.card-handle', {
+      title: 'Arrastra para cambiar el orden',
+      onmousedown: () => { el.draggable = true; },
+      onmouseup: () => { if (!cardDrag) el.draggable = false; },
+      onclick: (e) => e.stopPropagation(),
+      ondblclick: (e) => e.stopPropagation(),
+    }, '⠿');
+    (holder || el.querySelector('.title, .tun-head, .integ-row') || el).prepend(handle);
+    el.classList.add('sortable-card');
+    const target = (e) => {
+      if (!cardDrag || cardDrag.group !== group || cardDrag.el === el) return null;
+      const r = el.getBoundingClientRect();
+      return { after: e.clientY > r.top + r.height / 2 };
+    };
+    el.addEventListener('dragstart', (e) => {
+      if (e.target !== el || !el.draggable) return;
+      e.stopPropagation();
+      cardDrag = { group, key, el };
+      el.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(key));
+    });
+    el.addEventListener('dragover', (e) => {
+      const t = target(e);
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'move';
+      clearCardMarks();
+      el.classList.add(t.after ? 'card-drop-after' : 'card-drop-before');
+    });
+    el.addEventListener('drop', (e) => {
+      const t = target(e);
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const from = cardDrag.key;
+      endCardDrag();
+      onMove(from, key, t.after);
+    });
+    el.addEventListener('dragend', () => endCardDrag());
+    return el;
+  }
+  function endCardDrag() {
+    if (!cardDrag) return;
+    cardDrag.el.classList.remove('dragging');
+    cardDrag.el.draggable = false;
+    cardDrag = null;
+    clearCardMarks();
+  }
+  /** Mueve el elemento con clave `from` antes o después del de clave `to` dentro de `arr` (in place). */
+  function moveKey(arr, keyOf, from, to, after) {
+    const i = arr.findIndex((x) => keyOf(x) === from);
+    if (i < 0) return false;
+    const [it] = arr.splice(i, 1);
+    const j = arr.findIndex((x) => keyOf(x) === to);
+    if (j < 0) { arr.splice(i, 0, it); return false; }
+    arr.splice(after ? j + 1 : j, 0, it);
+    return true;
+  }
+  /** onMove para una lista del estado (state.pages, state.actions…): reordena el array, guarda y repinta. */
+  const moveInState = (getArr) => (from, to, after) => { if (moveKey(getArr(), (x) => x.id, from, to, after)) { save(); renderRight(); } };
+  /** Lista del bridge en el orden guardado (las que no están en el orden van al final, como llegan). */
+  function inOrder(group, list, keyOf = (x) => x.id) {
+    const ord = (state.listOrder || {})[group] || [];
+    const pos = new Map(ord.map((k, i) => [k, i]));
+    return [...list].sort((a, b) => (pos.has(keyOf(a)) ? pos.get(keyOf(a)) : 1e9) - (pos.has(keyOf(b)) ? pos.get(keyOf(b)) : 1e9));
+  }
+  /** onMove para una lista del bridge: guarda el nuevo orden en state.listOrder[group]. */
+  const moveInOrder = (group, getList, rerender = renderRight) => (from, to, after) => {
+    const keys = inOrder(group, getList()).map((x) => x.id);
+    if (!moveKey(keys, (k) => k, from, to, after)) return;
+    state.listOrder = { ...(state.listOrder || {}), [group]: keys };
+    save();
+    rerender();
+  };
+
   // ---------- reordenar arrastrando (asa ⠿) ----------
   // Proyectos entre sí, y terminales/vistas dentro de su proyecto. Solo se arrastra desde el asa:
   // el mousedown en ella vuelve "draggable" su fila; al soltar se reescribe el orden (state.projects o p.order).
@@ -2528,7 +2614,7 @@
   function promptCard(pr, q) {
     const per = promptPerson(pr);
     const key = `${pr.title}\n${pr.body}\n${per ? per.name : ''}`.toLowerCase();
-    return h(`div.card.clickable.prompt-card${key.includes(q) ? '' : '.hidden'}`, {
+    return sortable(h(`div.card.clickable.prompt-card${key.includes(q) ? '' : '.hidden'}`, {
       dataset: { q: key },
       title: 'Ejecutar en la terminal activa',
       onclick: () => runPrompt(pr, true),
@@ -2539,8 +2625,10 @@
       h('button.icon.mini', { title: 'Insertar sin Enter', onclick: (e) => { e.stopPropagation(); runPrompt(pr, false); } }, '⇥'),
       h('button.icon.mini', { title: 'Editar', onclick: (e) => { e.stopPropagation(); editPrompt(pr); } }, '✎'),
       h('button.icon.mini', { title: 'Eliminar', onclick: (e) => { e.stopPropagation(); deletePrompt(pr); } }, '✕')),
-    h('div.body', pr.body));
+    h('div.body', pr.body)), `prompts:${promptCatKey(pr)}`, pr.id, moveInState(() => state.prompts)); // se mueve dentro de su categoría
   }
+  /** Categoría en la que se ve un prompt (las que no existen cuentan como «Sin categoría»). */
+  const promptCatKey = (pr) => (pr.cat && state.promptCats.some((c) => c.id === pr.cat) ? pr.cat : '__none');
   function renderPrompts() {
     const filter = h('input.filter', { placeholder: 'Filtrar prompts…', value: promptFilter });
     filter.addEventListener('input', () => {
@@ -2829,12 +2917,13 @@
     const hint = h('p.muted', { style: 'margin:0 2px 8px;font-size:11px' },
       'Comandos con nombre que enciendes y apagas desde aquí (VPN, servidores, túneles…). Corren en una shell interactiva, así que funcionan tus alias. Apagar envía Ctrl+C.');
     if (!state.actions.length) return [head, hint, h('p.muted', 'Aún no hay acciones. Pulsa "+ Nueva", ponle un nombre y escribe el comando a ejecutar (puede ser un alias o un script).')];
+    const moveAction = moveInState(() => state.actions);
     return [head, hint, ...state.actions.map((a) => {
       const st = actionStatus(a);
       const live = actionLive(a.id);
       const last = actionLast(a.id);
       const label = st === 'error' && last ? `falló (código ${last.info.exitCode})` : ACTION_LABEL[st];
-      return h(`div.card.action-card.${st}`,
+      return sortable(h(`div.card.action-card.${st}`,
         h('div.title',
           h(`button.switch.${st}`, {
             title: st === 'on' || st === 'starting' ? 'Apagar' : st === 'stopping' ? 'Deteniendo…' : 'Encender',
@@ -2849,7 +2938,7 @@
           h('button.icon.mini', { title: 'Eliminar', onclick: () => deleteAction(a) }, '✕')),
         h('div.desc.mono', a.cmd),
         live && live.info.created ? h('div.path', `desde ${new Date(live.info.created).toLocaleTimeString()}${a.cwd ? ' · ' + tilde(a.cwd) : ''}`)
-          : a.cwd ? h('div.path', tilde(a.cwd)) : null);
+          : a.cwd ? h('div.path', tilde(a.cwd)) : null), 'actions', a.id, moveAction);
     })];
   }
 
@@ -2994,10 +3083,11 @@
     const hint = h('p.muted', { style: 'margin:0 2px 8px;font-size:11px' },
       'Clic = abrir según su modo · ↗ pestaña del navegador · ▣ pestaña interna (iframe). Muchos sitios públicos bloquean los iframes; los servidores locales suelen funcionar.');
     if (!state.pages.length) return [head, hint, h('p.muted', 'Aún no hay páginas. Pulsa "+ Nueva" y agrega un nombre y una URL.')];
+    const movePage = moveInState(() => state.pages);
     return [head, hint, ...state.pages.map((pg) => {
       const m = pageMode(pg);
       const open = state.openPages.includes(pg.id);
-      return h(`div.card.clickable${open ? '.page-open' : ''}`, { title: `Abrir (${PAGE_MODE_LABEL[m]})`, onclick: () => openPage(pg) },
+      return sortable(h(`div.card.clickable${open ? '.page-open' : ''}`, { title: `Abrir (${PAGE_MODE_LABEL[m]})`, onclick: () => openPage(pg) },
         h('div.title',
           h('span.name', `🌐 ${pg.name}`),
           h('span.badge', { title: pg.mode === 'default' || !pg.mode ? 'Usa el modo por defecto' : '' },
@@ -3006,7 +3096,7 @@
           h('button.icon.mini', { title: 'Abrir como pestaña interna (iframe)', onclick: (e) => { e.stopPropagation(); openPage(pg, 'iframe'); } }, '▣'),
           h('button.icon.mini', { title: 'Editar', onclick: (e) => { e.stopPropagation(); editPage(pg); } }, '✎'),
           h('button.icon.mini', { title: 'Eliminar', onclick: (e) => { e.stopPropagation(); deletePage(pg); } }, '✕')),
-        h('div.path', pg.url));
+        h('div.path', pg.url)), 'pages', pg.id, movePage);
     })];
   }
 
@@ -8175,9 +8265,10 @@
           sk.claude && sk.codex ? '✓ Skill instalada · reinstalar' : 'Instalar skill (claude + codex)'),
         h('button.mini', { title: 'Copiar el comando del CLI', onclick: () => { copyText(`node ${dbInfo.cli} list`); toast('Comando copiado', 'ok'); } }, 'Copiar comando')));
     if (!dbInfo.conns.length) return [head, agents, h('p.muted', 'Aún no hay conexiones. Pulsa "+ Nueva" y agrega host, usuario y contraseña.')];
-    return [head, agents, ...dbInfo.conns.map((c) => {
+    const moveDb = moveInOrder('dbs', () => dbInfo.conns);
+    return [head, agents, ...inOrder('dbs', dbInfo.conns).map((c) => {
       const missing = dbInfo.clients && !dbInfo.clients[c.engine];
-      return h(`div.card.db-card${c.enabled ? '.clickable' : '.off'}`, {
+      return sortable(h(`div.card.db-card${c.enabled ? '.clickable' : '.off'}`, {
         title: c.enabled ? 'Abrir en la pestaña DB' : 'Conexión desactivada',
         onclick: () => { if (c.enabled) openDbView(c.id); },
       },
@@ -8201,7 +8292,7 @@
             dbSwitch(c, 'readOnly', !c.enabled ? 'Activa primero la conexión'
               : c.uiWrite ? 'Volver a solo lectura' : 'Permitir INSERT, UPDATE, CREATE y ALTER desde la pestaña DB (nunca eliminaciones)', !c.enabled),
             h('span', c.uiWrite ? '✎ Escritura' : '🔒 Solo lectura'))),
-        missing ? h('div.desc', { style: 'color:var(--err)' }, `Falta el cliente ${c.engine === 'postgres' ? 'psql' : c.engine === 'sqlite' ? 'sqlite3' : 'mysql'} en el sistema`) : null);
+        missing ? h('div.desc', { style: 'color:var(--err)' }, `Falta el cliente ${c.engine === 'postgres' ? 'psql' : c.engine === 'sqlite' ? 'sqlite3' : 'mysql'} en el sistema`) : null), 'dbs', c.id, moveDb);
     })];
   }
 
@@ -8360,7 +8451,8 @@
         h('button.mini', { title: 'Copiar el comando del CLI', onclick: () => { copyText(`node ${sshInfo.cli} list`); toast('Comando copiado', 'ok'); } }, 'Copiar comando')));
     const warn = sshInfo.client ? null : h('p', { style: 'color:var(--err)' }, 'No se encontró el cliente ssh en el sistema.');
     if (!sshInfo.hosts.length) return [head, agents, warn, h('p.muted', 'Aún no hay servidores. Pulsa "+ Nuevo" y agrega IP, usuario y contraseña o llave.')];
-    return [head, agents, warn, ...sshInfo.hosts.map((c) => h(`div.card.db-card${c.enabled ? '.clickable' : '.off'}`, {
+    const moveSsh = moveInOrder('ssh', () => sshInfo.hosts);
+    return [head, agents, warn, ...inOrder('ssh', sshInfo.hosts).map((c) => sortable(h(`div.card.db-card${c.enabled ? '.clickable' : '.off'}`, {
       title: c.enabled ? 'Conectar (abre una terminal)' : 'Servidor desactivado',
       onclick: () => { if (c.enabled) connectSsh(c.id); },
     },
@@ -8380,7 +8472,7 @@
         h('label.db-flag', { onclick: (e) => e.stopPropagation() },
           sshSwitch(c, 'ai', !c.enabled ? 'Activa primero el servidor'
             : c.ai ? 'Quitar el acceso a claude, codex, opencode…' : 'Permitir que claude, codex, opencode… ejecuten comandos aquí', !c.enabled),
-          h('span', c.enabled && c.ai ? '🤖 Uso por IA' : '🤖 Sin IA')))))];
+          h('span', c.enabled && c.ai ? '🤖 Uso por IA' : '🤖 Sin IA')))), 'ssh', c.id, moveSsh))];
   }
 
   function sshSwitch(c, key, title, disabled) {
@@ -10019,10 +10111,11 @@
     if (!state.timers.length) {
       return [head, hint, h('p.muted', 'Aún no hay alertas. Crea una (cada cierto tiempo, dentro de un rato o a una hora) o usa una plantilla como "💧 Toma agua cada 1 h".')];
     }
+    const moveTimer = moveInState(() => state.timers);
     return [head, hint, ...state.timers.map((t) => {
       const left = timerLeft(t);
       const finished = !t.enabled && (t.kind === 'once' || t.kind === 'at') && t.startedAt;
-      return h(`div.card.timer-card${t.enabled ? '.on' : ''}`,
+      return sortable(h(`div.card.timer-card${t.enabled ? '.on' : ''}`,
         h('div.timer-top',
           h('span.timer-icon', t.icon || '⏰'),
           h('div.timer-main',
@@ -10045,7 +10138,7 @@
           h('button.icon.mini', { title: 'Reiniciar la cuenta', onclick: () => { startTimer(t); renderRight(); tickTimers(); } }, '↺'),
           h('button.icon.mini', { title: 'Probar el aviso ahora', onclick: () => previewTimer(t) }, '▶'),
           h('button.icon.mini', { title: 'Editar', onclick: () => editTimer(t) }, '✎'),
-          h('button.icon.mini', { title: 'Eliminar', onclick: () => deleteTimer(t) }, '✕')));
+          h('button.icon.mini', { title: 'Eliminar', onclick: () => deleteTimer(t) }, '✕'))), 'timers', t.id, moveTimer);
     })];
   }
 
@@ -10461,6 +10554,10 @@
         h('div.field-row', { style: 'align-items:center' },
           h('span.muted.grow', `Elige qué botones y pestañas se ven en cada panel: ${MODULE_LIST.filter((m) => modOn(m.key)).length} de ${MODULE_LIST.length} activados.`),
           h('button', { onclick: () => { modalClose(true); openModules(); } }, '🧩 Personalizar módulos…')),
+        h('h4', { style: 'margin:8px 0 0' }, '🤖 IA'),
+        h('div.field-row', { style: 'align-items:center' },
+          h('span.muted.grow', 'Opciones de claude, codex y opencode (p. ej. que no resuman la conversación mientras están inactivas). Se guardan en el archivo de configuración de cada una.'),
+          h('button', { onclick: () => { modalClose(true); openAiConfig(); } }, '🤖 Configurar las IA…')),
         h('label.settings-opt', confirmC, h('span', h('b', 'Confirmar Ctrl+C en las sesiones de IA'), h('span.muted', ' — en claude, Ctrl+C dos veces cierra la sesión: antes de mandarlo, FRAP pregunta (o puedes interrumpir con Esc). Con texto seleccionado, Ctrl+C copia.'))),
         h('h4', { style: 'margin:8px 0 0' }, '📱 Móvil'),
         h('label.settings-opt', keepAwake, h('span', h('b', 'Mantener la pantalla encendida'), h('span.muted', ' — con FRAP abierto desde el QR (pestaña Remoto), el teléfono no se suspende, para no cortar un mensaje o un dictado a mitad. También se cambia desde el ⚙ del teléfono. Seguro en modo túnel; en modo Wi-Fi depende del teléfono.'))),
@@ -10478,6 +10575,51 @@
           'Alt+1…9  ir a pestaña\nAlt+Shift+T  nueva shell   ·   Alt+Shift+C/X/O  claude/codex/opencode   ·   Alt+Shift+D  DB   ·   Alt+Shift+G  Git   ·   Alt+Shift+F  Archivos   ·   Alt+Shift+N  Notas   ·   Alt+Shift+V  hablar (voz)   ·   Alt+Shift+M  música ⏯\nAlt+Shift+W  cerrar pestaña   ·   Alt+Shift+B / P  ocultar paneles\nCtrl+Shift+C  copiar selección   ·   Ctrl+Shift+V  pegar'),
       ],
       foot: [h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar')],
+    });
+  }
+
+  // ---------- Ajustes → 🤖 IA: opciones de claude / codex / opencode ----------
+  // El bridge solo lee y escribe las opciones de su lista (bridge/aiconfig.js), cada una en el archivo de su herramienta.
+  // Se guarda al cambiarla; la toman las sesiones que se abran (o reinicien) después.
+  const AI_TOOL_NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'opencode' };
+  async function openAiConfig() {
+    if (!Bridge.ready) { toast('Conecta el bridge para configurar las IA', 'err'); return; }
+    let info;
+    try { info = await Bridge.call('ai.config'); } catch (e) { toast(e.message, 'err'); return; }
+    const setOpt = async (tool, o, value) => {
+      try {
+        await Bridge.call('ai.setConfig', { tool, key: o.key, value });
+        toast(`${AI_TOOL_NAMES[tool]}: guardado. Lo toman las sesiones que abras o reinicies desde ahora`, 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+      openAiConfig(); // repinta con lo que quedó en el archivo
+    };
+    const optRow = (t, o) => {
+      const dis = !!(t.error || t.readOnly);
+      if (o.type === 'bool') {
+        const cur = o.value === null ? o.def : o.value;
+        const cb = h('input', { type: 'checkbox', disabled: dis || null });
+        cb.checked = !!cur;
+        // igual al valor por defecto = quitar la clave (el archivo queda como estaba)
+        cb.addEventListener('change', () => setOpt(t.tool, o, cb.checked === o.def ? null : cb.checked));
+        return h('label.settings-opt', cb, h('span', h('b', o.label), h('span.muted', ` — ${o.desc}`), h('code.ai-opt-key', `${o.key}${o.value === null ? ' (por defecto)' : ` = ${o.value}`}`)));
+      }
+      const num = h('input', { type: 'number', min: o.min, max: o.max, value: o.value === null ? '' : String(o.value), placeholder: 'por defecto', style: 'width:110px', disabled: dis || null });
+      const save = () => { const v = num.value.trim(); if (v === (o.value === null ? '' : String(o.value))) return; setOpt(t.tool, o, v === '' ? null : Number(v)); };
+      num.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+      num.addEventListener('change', save);
+      return h('div.settings-opt', h('div', num), h('span', h('b', o.label), h('span.muted', ` — ${o.desc}`), h('code.ai-opt-key', `${o.key}${o.value === null ? ' (por defecto)' : ` = ${o.value}`}`)));
+    };
+    openModal({
+      title: '🤖 Configuración de las IA',
+      body: [
+        h('p.muted', { style: 'margin:0' }, 'FRAP solo cambia estas opciones en el archivo de cada herramienta; el resto del archivo queda igual. Volver al valor por defecto quita la opción del archivo.'),
+        ...info.tools.map((t) => h('div.ai-cfg',
+          h('div.ai-cfg-head', kindIcon(t.tool), h('b', AI_TOOL_NAMES[t.tool] || t.tool), h('span.muted.mono.ai-cfg-file', { title: t.exists ? t.file : `${t.file} (se crea al guardar)` }, tilde(t.file)), !t.exists ? h('span.muted', '(no existe: se crea al guardar)') : null),
+          t.error ? h('p.ai-cfg-err', t.error) : null,
+          t.readOnly ? h('p.ai-cfg-err', 'Este archivo tiene comentarios: FRAP no lo reescribe para no borrarlos. Cambia la opción a mano.') : null,
+          ...t.options.map((o) => optRow(t, o)))),
+      ],
+      foot: [h('button', { onclick: () => { modalClose(true); openSettings(); } }, '← Ajustes'), h('span.grow'), h('button.primary', { onclick: () => modalClose(true) }, 'Listo')],
     });
   }
 
@@ -11002,7 +11144,8 @@
     if (aveError) return h('div.integ-group', head, h('div.integ-empty', aveError));
     if (!aveInfo) { loadAve(true); return h('div.integ-group', head, h('div.integ-empty', 'Cargando…')); }
     const sites = aveInfo.sites;
-    return h('div.integ-group', head, sites.length ? h('div.integ-items', sites.map((s) => {
+    const moveAve = moveInOrder('ave', () => aveInfo.sites, renderIntegrations);
+    return h('div.integ-group', head, sites.length ? h('div.integ-items', inOrder('ave', sites).map((s) => {
       const c = aveChecks.get(s.id);
       const expired = c && c.ok && !aveSecs(c.info, c.at);
       const st = !s.enabled || !s.hasToken ? 'off' : !c || c.loading ? 'wait' : c.ok && !expired ? 'ok' : 'err';
@@ -11011,7 +11154,7 @@
       let host = s.type === 'shopify' ? (s.domain ? `${s.domain} · ${s.shop}` : s.shop) : s.url;
       if (s.type !== 'shopify') try { host = new URL(s.url).host; } catch (_) { /* se deja la URL */ }
       const sub = !s.hasToken ? ' · sin token' : c && c.ok && s.enabled ? ` · ${expired ? 'token vencido' : `vence ${aveLeft(c.info, c.at)}`}` : c && !c.ok && s.enabled && !c.loading ? ' · token vencido o inválido' : '';
-      return h(`div.integ-site${s.enabled ? '' : '.off'}`, { title, oncontextmenu: (e) => aveMenu(e, s) },
+      return sortable(h(`div.integ-site${s.enabled ? '' : '.off'}`, { title, oncontextmenu: (e) => aveMenu(e, s) },
         h('div.integ-row',
           h(`span.integ-dot.${st}`),
           h('span.integ-name', s.name),
@@ -11020,7 +11163,7 @@
           h('button.icon.mini', { title: 'Pegar token nuevo', onclick: (e) => { e.stopPropagation(); pasteAveToken(s); } }, '📋'),
           h('button.icon.mini', { title: 'Opciones', onclick: (e) => aveMenu(e, s) }, '⋯')),
         h('div.integ-sub.muted', host, sub),
-        h('div.integ-sws', aveSwitch(s, 'enabled'), aveSwitch(s, 'ai')));
+        h('div.integ-sws', aveSwitch(s, 'enabled'), aveSwitch(s, 'ai'))), 'ave', s.id, moveAve);
     })) : h('div.integ-empty', 'Sin tiendas. Pulsa 📋 y pega el texto con la tienda y el token de la «Revisión por token».'));
   }
   // los tokens de Aveonline duran minutos: el «vence en…» se refresca solo
@@ -11602,20 +11745,20 @@
           h('span.integ-count', String(sites.length)),
           h('button.icon.mini', { title: 'Descargar el plugin frap-wordpress (.zip para subir en WordPress → Plugins → Añadir nuevo → Subir plugin)', onclick: (e) => { e.stopPropagation(); window.open(WP_PLUGIN_ZIP, '_blank'); } }, '⬇'),
           h('button.icon.mini', { title: 'Nueva conexión WordPress', onclick: (e) => { e.stopPropagation(); editWpSite(null); } }, '＋')),
-        col ? null : sites.length ? h('div.integ-items', sites.map((s) => {
+        col ? null : sites.length ? h('div.integ-items', inOrder('wp', sites).map((s) => {
           const c = wpChecks.get(s.id);
           const st = !s.enabled ? 'off' : !c || c.loading ? 'wait' : c.ok ? 'ok' : 'err';
           const title = !s.enabled ? 'Apagada' : !c ? 'Sin probar' : c.loading ? 'Probando…' : c.ok ? `Conectado · token vence ${wpLeft(c.info, c.at)}\n${wpPermSummary(c.info)}` : c.error;
           let host = s.url;
           try { host = new URL(s.url).host; } catch (_) { /* se deja la URL */ }
-          return h(`div.integ-site${s.enabled ? '' : '.off'}`, { title, oncontextmenu: (e) => wpMenu(e, s) },
+          return sortable(h(`div.integ-site${s.enabled ? '' : '.off'}`, { title, oncontextmenu: (e) => wpMenu(e, s) },
             h('div.integ-row',
               h(`span.integ-dot.${st}`),
               h('span.integ-name', s.name),
               h('span.grow'),
               h('button.icon.mini', { title: 'Opciones', onclick: (e) => wpMenu(e, s) }, '⋯')),
             h('div.integ-sub.muted', host, c && c.ok && s.enabled ? ` · vence ${wpLeft(c.info, c.at)}` : c && !c.ok && s.enabled && !c.loading ? ` · ${c.error}` : ''),
-            h('div.integ-sws', wpSwitch(s, 'enabled'), wpSwitch(s, 'ai')));
+            h('div.integ-sws', wpSwitch(s, 'enabled'), wpSwitch(s, 'ai'))), 'wp', s.id, moveInOrder('wp', () => sites, renderIntegrations));
         })) : h('div.integ-empty', 'Sin sitios. Pulsa ＋ y pega la URL y el token que crea el plugin frap-wordpress.'));
       body = h('div', body, aveGroup());
     }
@@ -11968,11 +12111,12 @@
     if (tunError) return [section('Túneles'), h('div.empty-list', tunError)];
     if (!tunInfo) { loadTunnels(true); return [section('Túneles'), h('div.empty-list', 'Cargando…')]; }
     const av = tunInfo.providers;
+    const moveTun = moveInState(() => state.tunnels);
     const cards = state.tunnels.map((c) => {
       const live = tunLive.get(c.id);
       const st = live ? live.status : 'off';
       const share = tunShareUrl(c, live);
-      return h(`div.tun-card.${st}`,
+      return sortable(h(`div.tun-card.${st}`,
         h('div.tun-head',
           h(`span.tun-dot.${st}`, { title: { off: 'Detenido', starting: 'Conectando…', online: 'En línea', error: 'Error' }[st] }),
           h('span.tun-name', c.name),
@@ -11991,7 +12135,7 @@
         live && live.status === 'online' && live.warning ? h('div.tun-warn', '⚠ ', live.warning, av.cloudflared && !av.cloudflared.path ? [' ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); tunInstallHelp(); } }, 'Instalar cloudflared')] : null) : null,
         h('div.tun-acts',
           !live || live.status === 'error' ? h('button.primary.mini', { onclick: () => startTunnel(c) }, '▶ Compartir') : h('button.mini', { onclick: () => stopTunnel(c) }, '■ Detener'),
-          live && live.log && live.log.length ? h('button.mini', { title: 'Últimas líneas del proveedor', onclick: () => openModal({ title: `Registro · ${c.name}`, body: h('pre.mono', { style: 'white-space:pre-wrap;font-size:11px;max-height:60vh;overflow:auto' }, live.log.join('\n')), foot: [h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cerrar')] }) }, 'Registro') : null));
+          live && live.log && live.log.length ? h('button.mini', { title: 'Últimas líneas del proveedor', onclick: () => openModal({ title: `Registro · ${c.name}`, body: h('pre.mono', { style: 'white-space:pre-wrap;font-size:11px;max-height:60vh;overflow:auto' }, live.log.join('\n')), foot: [h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cerrar')] }) }, 'Registro') : null)), 'tunnels', c.id, moveTun);
     });
     const ports = (tunPorts || []).filter((p) => !state.tunnels.some((c) => c.kind === 'port' && Number(c.port) === p.port && tunLive.has(c.id)));
     return [

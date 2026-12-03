@@ -27,6 +27,7 @@ const wordpress = require('./wordpress');
 const aveonline = require('./aveonline');
 const apiReq = require('./api');
 const team = require('./team');
+const aiconfig = require('./aiconfig');
 const todos = require('./todos');
 const messages = require('./messages');
 const captures = require('./captures');
@@ -2031,6 +2032,9 @@ const ops = {
   // ----- módulo Equipo: personas (local/equipo/equipo.json) y a quién está asignada cada sesión (meta.person) -----
   /** {file, cli, skill, roles, people: [{id, name, icon, role, descripcion}]} */
   'team.list': () => { team.ensureRoles(); return { file: team.TEAM_FILE, cli: team.CLI, skill: team.skillStatus(), ...team.load() }; },
+  // Ajustes → 🤖 IA: opciones permitidas de claude/codex/opencode en sus archivos de configuración
+  'ai.config': () => aiconfig.list(),
+  'ai.setConfig': ({ tool, key, value }) => aiconfig.set(String(tool || ''), String(key || ''), value),
   'team.saveRole': ({ role }) => team.saveRole(role),
   'team.deleteRole': ({ name }) => team.deleteRole(String(name || '')),
   /** Crea (sin id) o edita una persona. → la persona */

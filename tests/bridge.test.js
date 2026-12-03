@@ -110,7 +110,7 @@ test.before(async () => {
   bridge = fork(path.join(__dirname, '..', 'bridge', 'frap-bridge.js'), [], {
     env: {
       ...process.env,
-      FRAP_PORT: '0', FRAP_TOKEN: TOKEN, HOME: root, CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', FRAP_HOME: path.join(root, 'cfg'),
+      FRAP_PORT: '0', FRAP_TOKEN: TOKEN, HOME: root, XDG_CONFIG_HOME: path.join(root, '.config'), CODEX_HOME: path.join(root, '.codex'), CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', FRAP_HOME: path.join(root, 'cfg'),
       FRAP_TEST_SFTP_SERVER: SFTP_SERVER || '', FRAP_TEST_SFTP_LOG: path.join(root, 'sftp.log'),
       FRAP_FS_ROOT: root, FRAP_AI_TMP: aiTmp, FRAP_LOCAL: path.join(root, 'local'), FRAP_QUIET: '1', FRAP_KILL_GRACE_MS: '800', FRAP_AGENT_SCAN_MS: '300', FRAP_REMOTE_HOST: '127.0.0.1', FRAP_REMOTE_PORT: '0', FRAP_REMOTE_TICK_MS: '200', SHELL: '/bin/sh', PATH: `${path.join(root, 'fakebin')}${path.delimiter}${process.env.PATH}`,
       GIT_AUTHOR_NAME: 'FRAP Test', GIT_AUTHOR_EMAIL: 'test@frap.local', GIT_COMMITTER_NAME: 'FRAP Test', GIT_COMMITTER_EMAIL: 'test@frap.local',
@@ -406,6 +406,57 @@ test('team.*: equipo en local/equipo, sesión asignada (meta.person) y frap-team
   assert.match(fs.readFileSync(skill, 'utf8'), /responde empezando con «↪ #12»/, 'explica el Chat de FRAP');
   await client.call('team.setSkill', { on: false });
   assert.ok(!fs.existsSync(skill));
+});
+
+test('ai.config / ai.setConfig: solo las opciones permitidas, sin tocar el resto de cada archivo', async () => {
+  const claudeFile = path.join(root, '.claude', 'settings.json');
+  const codexFile = path.join(root, '.codex', 'config.toml');
+  const ocFile = path.join(root, '.config', 'opencode', 'opencode.json');
+  fs.mkdirSync(path.dirname(claudeFile), { recursive: true });
+  const before = fs.existsSync(claudeFile) ? JSON.parse(fs.readFileSync(claudeFile, 'utf8')) : {};
+  fs.writeFileSync(claudeFile, JSON.stringify({ ...before, theme: 'dark' }));
+  fs.mkdirSync(path.dirname(codexFile), { recursive: true });
+  fs.writeFileSync(codexFile, '# mi config\nmodel = "gpt"\n\n[projects."/x"]\ntrust_level = "trusted"\n');
+  const l = await client.call('ai.config');
+  assert.deepEqual(l.tools.map((t) => t.tool), ['claude', 'codex', 'opencode']);
+  assert.equal(l.tools[0].options[0].key, 'idleCompaction');
+  assert.equal(l.tools[0].options[0].value, null, 'sin la clave: valor por defecto');
+  // claude: escribe la clave y conserva las demás; null la quita
+  await client.call('ai.setConfig', { tool: 'claude', key: 'idleCompaction', value: false });
+  assert.equal(JSON.parse(fs.readFileSync(claudeFile, 'utf8')).idleCompaction, false);
+  assert.equal(JSON.parse(fs.readFileSync(claudeFile, 'utf8')).theme, 'dark');
+  await client.call('ai.setConfig', { tool: 'claude', key: 'idleCompaction', value: null });
+  assert.ok(!('idleCompaction' in JSON.parse(fs.readFileSync(claudeFile, 'utf8'))));
+  // codex: clave de primer nivel antes de la primera [tabla]; se reemplaza y se quita
+  await client.call('ai.setConfig', { tool: 'codex', key: 'model_post_turn_compact_threshold_percent', value: 95 });
+  let toml = fs.readFileSync(codexFile, 'utf8');
+  assert.ok(toml.indexOf('model_post_turn_compact_threshold_percent = 95') < toml.indexOf('[projects'), toml);
+  assert.match(toml, /^# mi config\nmodel = "gpt"/);
+  await client.call('ai.setConfig', { tool: 'codex', key: 'model_post_turn_compact_threshold_percent', value: 90 });
+  toml = fs.readFileSync(codexFile, 'utf8');
+  assert.equal(toml.match(/model_post_turn_compact_threshold_percent/g).length, 1);
+  assert.equal((await client.call('ai.config')).tools[1].options[0].value, 90);
+  await assert.rejects(client.call('ai.setConfig', { tool: 'codex', key: 'model_post_turn_compact_threshold_percent', value: 150 }), /entre 0 y 100/);
+  await client.call('ai.setConfig', { tool: 'codex', key: 'model_post_turn_compact_threshold_percent', value: '' });
+  assert.ok(!fs.readFileSync(codexFile, 'utf8').includes('model_post_turn'));
+  assert.match(fs.readFileSync(codexFile, 'utf8'), /trust_level = "trusted"/);
+  // opencode: clave anidada; se crea el archivo; con comentarios no se reescribe
+  await client.call('ai.setConfig', { tool: 'opencode', key: 'compaction.auto', value: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(ocFile, 'utf8')), { compaction: { auto: false } });
+  await client.call('ai.setConfig', { tool: 'opencode', key: 'compaction.auto', value: null });
+  assert.deepEqual(JSON.parse(fs.readFileSync(ocFile, 'utf8')), {}, 'el objeto vacío también se quita');
+  const jsonc = path.join(root, '.config', 'opencode', 'opencode.jsonc');
+  fs.writeFileSync(jsonc, '{\n  // mío\n  "theme": "x",\n}\n');
+  const oc = (await client.call('ai.config')).tools[2];
+  assert.equal(oc.file, jsonc);
+  assert.equal(oc.readOnly, true);
+  await assert.rejects(client.call('ai.setConfig', { tool: 'opencode', key: 'compaction.auto', value: false }), /comentarios/);
+  assert.match(fs.readFileSync(jsonc, 'utf8'), /\/\/ mío/);
+  fs.rmSync(jsonc);
+  // fuera de la lista: no
+  await assert.rejects(client.call('ai.setConfig', { tool: 'claude', key: 'permissions', value: true }), /no permitida/);
+  await assert.rejects(client.call('ai.setConfig', { tool: 'claude', key: 'idleCompaction', value: 'no' }), /true o false/);
+  fs.writeFileSync(claudeFile, JSON.stringify(before));
 });
 
 test('todos.*: pendientes en local/pendientes, orden por dependencias y prioridad, vinculados a la sesión (frap-todo add)', async () => {
