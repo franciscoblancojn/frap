@@ -439,7 +439,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -1918,11 +1918,197 @@
     if (!chip) { chip = h('div.term-name'); t.pane.append(chip); }
     const name = termTitle(t);
     const ic = termIcon(t);
-    if (chip.dataset.key === `${ic}|${name}`) return;
-    chip.dataset.key = `${ic}|${name}`;
-    chip.replaceChildren(h('button.term-name-btn', { title: `${termLiveHint(t)}${name}\nClic: renombrar o cambiar el ícono`, onmousedown: (e) => e.preventDefault(), onclick: () => renameTerm(t.sid) },
+    const tool = aiToolOf(t);
+    const key = `${ic}|${name}|${tool || ''}`;
+    if (chip.dataset.key === key) return;
+    chip.dataset.key = key;
+    chip.replaceChildren(tool ? h('button.term-ai-btn', { title: `Opciones de ${AI_NAMES[tool]}: modelo, compactar, skills, comandos…`, onmousedown: (e) => e.preventDefault(), onclick: (e) => aiMenu(e, t) }, '⋮') : null, h('button.term-name-btn', { title: `${termLiveHint(t)}${name}\nClic: renombrar o cambiar el ícono`, onmousedown: (e) => e.preventDefault(), onclick: () => renameTerm(t.sid) },
       ic ? iconNode(ic, 'span.term-name-ico') : null, h('span.term-name-txt', name)));
   }
+  // ---------- ⋮ menú de la IA (arriba a la izquierda de una sesión de claude/codex/opencode) ----------
+  const AI_NAMES = { claude: 'Claude', codex: 'Codex', opencode: 'opencode' };
+  /** IA de la terminal (claude/codex/opencode) o null (shell, ssh, acciones…). */
+  function aiToolOf(t) {
+    if (!t || termKind(t) === 'ssh' || termKind(t) === 'action') return null;
+    const k = termKind(t);
+    if (AI_NAMES[k]) return k;
+    const a = ((t.info.meta || {}).agent || {}).tool;
+    return AI_NAMES[a] ? a : null;
+  }
+  /**
+   * Opciones de cada IA. cmd: lo que se escribe (con Enter, salvo type: true, que lo deja escrito para completarlo);
+   * ask: pide un texto que va tras el comando; confirm: pregunta antes.
+   */
+  const AI_MENU = {
+    claude: {
+      models: [['opus', '🟣', 'Opus', 'el más capaz'], ['sonnet', '🔵', 'Sonnet', 'equilibrado'], ['haiku', '🟢', 'Haiku', 'rápido'], ['default', '⚪', 'Por defecto', 'el recomendado']],
+      modelCmd: '/model',
+      conv: [
+        { ico: '🗜️', label: 'Compactar conversación', cmd: '/compact', hint: 'resume y libera contexto' },
+        { ico: '✍️', label: 'Compactar con instrucciones…', cmd: '/compact', ask: '¿Qué debe conservar el resumen?', hint: '/compact <qué conservar>' },
+        { ico: '⏪', label: 'Rebobinar', cmd: '/rewind', hint: 'volver a un punto anterior' },
+        { ico: '🕘', label: 'Retomar otra conversación', cmd: '/resume' },
+        { ico: '📤', label: 'Exportar conversación', cmd: '/export' },
+        { ico: '🆕', label: 'Nueva conversación', cmd: '/clear', confirm: 'Se borra el contexto de esta conversación (sigue guardada y se puede retomar).', hint: '/clear' },
+      ],
+      info: [
+        { ico: '📊', label: 'Uso del contexto', cmd: '/context' },
+        { ico: '💲', label: 'Consumo y límites', cmd: '/usage' },
+        { ico: 'ℹ️', label: 'Estado', cmd: '/status' },
+      ],
+      tools: [
+        { ico: '🤖', label: 'Agentes', cmd: '/agents' },
+        { ico: '🔌', label: 'Servidores MCP', cmd: '/mcp' },
+        { ico: '🧠', label: 'Memoria (CLAUDE.md)', cmd: '/memory' },
+        { ico: '🛡️', label: 'Permisos', cmd: '/permissions' },
+        { ico: '🪝', label: 'Hooks', cmd: '/hooks' },
+        { ico: '🔍', label: 'Revisar los cambios', cmd: '/review' },
+        { ico: '⚙️', label: 'Configuración', cmd: '/config' },
+      ],
+      skill: (n) => `/${n} `,
+    },
+    codex: {
+      modelCmd: '/model',
+      conv: [
+        { ico: '🗜️', label: 'Compactar conversación', cmd: '/compact', hint: 'resume y libera contexto' },
+        { ico: '🕘', label: 'Retomar otra conversación', cmd: '/resume' },
+        { ico: '🆕', label: 'Nueva conversación', cmd: '/new', confirm: 'Empieza una conversación nueva en esta terminal.' },
+      ],
+      info: [
+        { ico: 'ℹ️', label: 'Estado y límites', cmd: '/status' },
+        { ico: '🧾', label: 'Ver los cambios (diff)', cmd: '/diff' },
+      ],
+      tools: [
+        { ico: '🛡️', label: 'Aprobaciones', cmd: '/approvals' },
+        { ico: '🔌', label: 'Servidores MCP', cmd: '/mcp' },
+        { ico: '🔍', label: 'Revisar los cambios', cmd: '/review' },
+        { ico: '📎', label: 'Mencionar un archivo', cmd: '/mention', type: true },
+      ],
+      skill: (n) => `$${n} `,
+    },
+    opencode: {
+      modelCmd: '/models',
+      conv: [
+        { ico: '🗜️', label: 'Compactar conversación', cmd: '/compact', hint: 'resume y libera contexto' },
+        { ico: '↩️', label: 'Deshacer el último mensaje', cmd: '/undo' },
+        { ico: '↪️', label: 'Rehacer', cmd: '/redo' },
+        { ico: '🕘', label: 'Retomar otra conversación', cmd: '/sessions' },
+        { ico: '📤', label: 'Exportar conversación', cmd: '/export' },
+        { ico: '🆕', label: 'Nueva conversación', cmd: '/new', confirm: 'Empieza una conversación nueva en esta terminal.' },
+      ],
+      info: [],
+      tools: [
+        { ico: '🔗', label: 'Compartir conversación', cmd: '/share' },
+        { ico: '🎨', label: 'Temas', cmd: '/themes' },
+        { ico: '❔', label: 'Ayuda', cmd: '/help' },
+      ],
+      skill: null,
+    },
+  };
+  /** Escribe en la terminal de la IA; con enter, lo envía. */
+  function aiSend(t, text, enter = true) {
+    if (!t || t.info.alive === false) { toast('La sesión está cerrada', 'err'); return; }
+    if (t.reader && t.reader.open) readerToggle(t, false); // los menús de la IA se ven en la terminal
+    activate(t.sid);
+    Bridge.send('session.input', { sid: t.sid, data: text });
+    if (enter) setTimeout(() => Bridge.send('session.input', { sid: t.sid, data: '\r' }), 80);
+    else toast('Escrito en la terminal: complétalo y pulsa Enter', 'ok');
+    setTimeout(() => t.term.focus(), 100);
+  }
+  async function aiRun(t, it) {
+    closePopMenu();
+    if (it.action) { it.action(); return; }
+    if (it.confirm && !(await confirmBox(it.label, it.confirm))) return;
+    if (it.ask) {
+      const v = await askText(it.label.replace(/…$/, ''), it.ask);
+      if (!v) return;
+      aiSend(t, `${it.cmd} ${v}`);
+      return;
+    }
+    aiSend(t, it.type ? `${it.cmd} ` : it.cmd, !it.type);
+  }
+  /** 'claude-opus-5-5' → 'Opus 5.5' · 'claude-3-5-haiku-20241022' → 'Haiku 3.5' · 'Sonnet 5.5' → igual. */
+  function prettyModel(id) {
+    const s = String(id || '').trim();
+    const m = s.toLowerCase().match(/(opus|sonnet|haiku|fable)/);
+    if (!m || !/^claude-/i.test(s)) return s;
+    const nums = s.replace(/-\d{8}$/, '').replace(/\[.*\]$/, '').split('-').filter((x) => /^\d{1,2}$/.test(x));
+    return `${m[1][0].toUpperCase()}${m[1].slice(1)}${nums.length ? ` ${nums.join('.')}` : ''}`;
+  }
+  /** Menú ⋮ de la IA: modelo, conversación, skills y comandos, información y herramientas, y la sesión de FRAP. */
+  async function aiMenu(ev, t) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (popMenuEl && popMenuEl.classList.contains('ai-menu') && popMenuEl.dataset.sid === t.sid) { closePopMenu(); return; }
+    closePopMenu();
+    const tool = aiToolOf(t);
+    const def = AI_MENU[tool];
+    const btn = ev.currentTarget;
+    const m = t.info.meta || {};
+    const item = (it) => h('button.ai-item', { title: it.cmd ? `${it.cmd}${it.hint ? ` · ${it.hint}` : ''}` : it.hint || '', onclick: () => aiRun(t, it) },
+      h('span.ai-ico', it.ico), h('span.ai-lbl', it.label), it.cmd ? h('code.ai-cmd', it.ask ? `${it.cmd} …` : it.cmd) : it.hint ? h('span.ai-cmd', it.hint) : null);
+    const sec = (ico, title, kids, extra) => (kids && kids.length ? h('div.ai-sec', h('div.ai-sec-head', h('span', ico), h('span', title), extra || null), ...kids) : null);
+    // modelo: botones de un clic (claude) + el selector de la IA
+    // modelo actual (claude): el de la conversación (o el de un /model posterior); el que elegiste aquí manda hasta que claude lo confirme
+    let cur = null;
+    if (tool === 'claude' && Bridge.ready) {
+      try { cur = await Bridge.call('claude.model', { conv: (m.agent && m.agent.tool === 'claude' && m.agent.session) || null, cwd: m.cwd || null }); } catch (_) { cur = null; }
+    }
+    if (t.aiPicked && cur && cur.family === t.aiPicked) t.aiPicked = null; // claude ya lo confirmó
+    const curFam = t.aiPicked || (cur ? cur.family || (!cur.model || cur.model === 'default' ? 'default' : '') : '');
+    const curName = t.aiPicked ? (def.models.find((x) => x[0] === t.aiPicked) || [])[2] : cur && cur.model ? prettyModel(cur.model) : '';
+    const models = def.models ? h('div.ai-models', def.models.map(([k, ico, label, sub]) => h(`button.ai-model${k === curFam ? '.on' : ''}`, {
+      title: k === curFam ? `Modelo actual${curName ? `: ${curName}` : ''}` : `${def.modelCmd} ${k}`,
+      onclick: () => { closePopMenu(); if (k === curFam) { toast(`Ya estás usando ${curName || label}`, 'ok'); return; } t.aiPicked = k; aiSend(t, `${def.modelCmd} ${k}`); toast(`Modelo: ${label}`, 'ok'); },
+    }, h('span', ico), h('b', label), h('span.muted', k === curFam ? `en uso${curName && curName !== label ? ` · ${curName}` : ''}` : sub)))) : null;
+    const modelSec = h('div.ai-sec', h('div.ai-sec-head', h('span', '🧠'), h('span', 'Modelo'), curName ? h('span.ai-cur', { title: cur && cur.source === 'ajustes' ? 'De ~/.claude/settings.json (la conversación aún no tiene respuestas)' : 'El que usa ahora esta conversación' }, curName) : null), models,
+      item({ ico: '🎛️', label: def.models ? 'Elegir modelo y esfuerzo…' : 'Cambiar de modelo…', cmd: def.modelCmd }));
+    // skills y comandos propios (de la pestaña Skills/Comandos: usuario y carpetas del proyecto)
+    if (!config && Bridge.ready) await loadConfig();
+    const skills = def.skill ? ((config && config.skills) || []).filter((x) => x.tool === tool) : [];
+    const cmds = ((config && config.commands) || []).filter((x) => x.tool === tool);
+    const filter = h('input.ai-filter', { placeholder: `Buscar entre ${skills.length + cmds.length} skills y comandos…`, spellcheck: false });
+    const listBox = h('div.ai-list');
+    const paintList = () => {
+      const q = filter.value.trim().toLowerCase();
+      const hit = (x) => !q || `${x.name} ${x.description}`.toLowerCase().includes(q);
+      const rows = [
+        ...skills.filter(hit).map((x) => ({ ico: '🧩', x, text: def.skill(x.name), kind: 'skill' })),
+        ...cmds.filter(hit).map((x) => ({ ico: '⌘', x, text: `/${x.name} `, kind: 'comando' })),
+      ];
+      listBox.replaceChildren(...(rows.length ? rows.slice(0, 60).map((r) => h('button.ai-item.ai-skill', {
+        title: `${r.kind} · ${r.x.scope === 'user' ? 'usuario' : basename(r.x.root)}${r.x.description ? `\n${r.x.description}` : ''}\nClic: escribirla en la terminal para que completes el pedido`,
+        onclick: () => { closePopMenu(); aiSend(t, r.text, false); },
+      }, h('span.ai-ico', r.ico), h('span.ai-skill-txt', h('span.ai-lbl', r.x.name), r.x.description ? h('span.ai-desc', r.x.description) : null), h('span.ai-badge', r.x.scope === 'user' ? 'usuario' : basename(r.x.root))))
+        : [h('div.ai-empty', q ? `Nada coincide con «${filter.value.trim()}»` : 'No hay skills ni comandos propios para esta IA')]));
+    };
+    filter.addEventListener('input', paintList);
+    filter.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = listBox.querySelector('button'); if (b) b.click(); } });
+    paintList();
+    const skillSec = def.skill || cmds.length ? sec('🧩', def.skill ? 'Usar una skill o comando' : 'Comandos propios', [filter, listBox],
+      h('button.ai-mini', { title: 'Recargar la lista', onclick: async (e) => { e.stopPropagation(); await loadConfig(true); paintList(); } }, '↻')) : null;
+    const frap = [
+      { ico: '✏️', label: 'Renombrar o cambiar el ícono', action: () => renameTerm(t.sid) },
+      isClaudeTerm(t) ? { ico: '📖', label: t.reader && t.reader.open ? 'Volver a la terminal' : 'Vista de lectura', action: () => readerMode(t, false) } : null,
+      t.info.saved ? null : { ico: '📥', label: 'Guardar la sesión', hint: 'sessions.json de la carpeta', action: () => termSaveSession(t) },
+      { ico: '⏹️', label: 'Interrumpir', hint: 'Esc', action: () => { Bridge.send('session.input', { sid: t.sid, data: '\x1b' }); t.term.focus(); } },
+    ].filter(Boolean);
+    const logo = ICONS[tool] ? h('img.ai-logo', { src: ICONS[tool], alt: tool }) : null;
+    const menu = h('div.popmenu.ai-menu', { dataset: { sid: t.sid }, oncontextmenu: (e) => e.preventDefault() },
+      h('div.ai-head', logo, h('div.ai-head-txt', h('b', AI_NAMES[tool]), h('span.muted', `${termTitle(t)} · ${tilde(m.cwd || '')}`))),
+      h('div.ai-body',
+        h('div.ai-col', modelSec, sec('💬', 'Conversación', def.conv.map(item)), sec('📊', 'Información', def.info.map(item))),
+        h('div.ai-col', skillSec, sec('🛠️', 'Herramientas', def.tools.map(item)), sec('📌', 'Sesión de FRAP', frap.map(item)))),
+      h('div.ai-foot.muted', 'Los comandos se escriben en la terminal de la IA y se envían. Las skills quedan escritas para que completes el pedido.'));
+    document.body.append(menu);
+    const r = btn.getBoundingClientRect();
+    const mr = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(4, Math.min(r.left, innerWidth - mr.width - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(r.bottom + 6, innerHeight - mr.height - 4))}px`;
+    popMenuEl = menu;
+    if (skillSec) setTimeout(() => filter.focus({ preventScroll: true }), 30);
+  }
+
   function renderTabs() {
     for (const t of terms.values()) renderTermName(t);
     const tabs = $('#tabs');

@@ -701,6 +701,39 @@ function claudeTranscript(conv, cwd, since) {
   const text = buf.subarray(from, lastNl).toString('utf8');
   return { file, size, next: start + lastNl + 1, truncated, items: transcriptItems(text.split('\n')) };
 }
+/**
+ * Modelo que usa ahora una conversación de claude (para marcarlo en el menú ⋮): el del último mensaje de claude o, si
+ * después se cambió con /model, ese. Sin conversación (o sin mensajes aún): el `model` de ~/.claude/settings.json.
+ * → {model: 'claude-opus-…' | 'Sonnet 4.5' | '' , family: 'opus'|'sonnet'|'haiku'|'', source: 'conversacion'|'model'|'ajustes'|''}
+ */
+function claudeModel(conv, cwd) {
+  const fam = (m) => ((String(m || '').toLowerCase().match(/opus|sonnet|haiku|fable/) || [])[0] || '');
+  let model = '';
+  let source = '';
+  const file = conv ? claudeTranscriptFile(conv, cwd) : null;
+  if (file) {
+    const size = fs.statSync(file).size;
+    const text = readSlice(file, Math.max(0, size - 512 * 1024), Math.min(size, 512 * 1024));
+    const lines = text.split('\n');
+    for (let i = lines.length - 1; i >= 0 && !model; i--) {
+      const l = lines[i];
+      if (!l.includes('"assistant"') && !l.includes('Set model to')) continue;
+      let j; try { j = JSON.parse(l); } catch (_) { continue; }
+      if (!j || j.isSidechain || !j.message) continue;
+      if (j.type === 'assistant' && j.message.model && !/^<synthetic>$/.test(j.message.model)) { model = String(j.message.model); source = 'conversacion'; }
+      else if (j.type === 'user' || j.type === 'system') {
+        const c = j.message.content;
+        const t = typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && x.text) || '').join(' ') : '';
+        const m = t.match(/Set model to\s+(?:\x1b\[[\d;]*m|\*\*)*([^\n*<\x1b(]+)/);
+        if (m) { model = m[1].trim(); source = 'model'; }
+      }
+    }
+  }
+  if (!model) {
+    try { const s = JSON.parse(fs.readFileSync(path.join(HOME, '.claude', 'settings.json'), 'utf8')); if (s && typeof s.model === 'string') { model = s.model; source = 'ajustes'; } } catch (_) { /* sin ajustes */ }
+  }
+  return { model, family: fam(model), source };
+}
 function claudeConversations(cwd, limit = 40) {
   const dir = path.join(CLAUDE_PROJECTS_DIR, path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-'));
   let files = [];
@@ -2064,6 +2097,8 @@ const ops = {
    * → {file, size, next, truncated, items: [{k: 'user'|'ai'|'tool'|'res', id, ts, text?, name?, title?, input?, err?}]}
    */
   'claude.transcript': ({ conv, cwd, since }) => claudeTranscript(conv, cwd, since),
+  /** Modelo actual de una conversación de claude (menú ⋮). {conv?, cwd?} → {model, family, source} */
+  'claude.model': ({ conv, cwd }) => claudeModel(conv || null, cwd ? safePath(cwd) : null),
   /** Salida (el final) de un proceso en segundo plano de claude: solo /tmp/claude-<uid>/…/tasks/*.output. {file, size, text, truncated, missing?} */
   'claude.taskOutput': ({ file }) => claudeTaskOutput(file),
   'claude.conversations': ({ cwd, limit }) => claudeConversations(safePath(cwd), limit),

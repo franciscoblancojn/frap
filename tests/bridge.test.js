@@ -994,6 +994,21 @@ test('claude.transcript: vista de lectura (mensajes, herramientas y resultados),
     L({ type: 'assistant', uuid: 's1', isSidechain: true, message: { content: [{ type: 'text', text: 'de un subagente' }] } }),
     L({ type: 'assistant', uuid: 'a2', message: { content: [{ type: 'tool_use', id: 'tu2', name: 'Read', input: { file_path: '/x/y.js' } }] } }),
   ].join(''));
+  // modelo actual (menú ⋮): sin modelo en los mensajes → el de los ajustes; luego el del último mensaje; luego el de /model
+  const setF = path.join(root, '.claude', 'settings.json');
+  const setPrev = fs.existsSync(setF) ? fs.readFileSync(setF) : null;
+  fs.writeFileSync(setF, JSON.stringify({ model: 'haiku' }));
+  let md = await client.call('claude.model', { conv, cwd });
+  assert.deepEqual([md.family, md.source], ['haiku', 'ajustes']);
+  fs.appendFileSync(file, L({ type: 'assistant', uuid: 'a9', message: { model: 'claude-opus-5-5', content: [] } }));
+  md = await client.call('claude.model', { conv, cwd });
+  assert.deepEqual([md.model, md.family, md.source], ['claude-opus-5-5', 'opus', 'conversacion']);
+  fs.appendFileSync(file, L({ type: 'user', uuid: 'm9', message: { content: '<local-command-stdout>Set model to \u001b[1mSonnet 5.5\u001b[22m</local-command-stdout>' } }));
+  md = await client.call('claude.model', { conv, cwd });
+  assert.deepEqual([md.model, md.family, md.source], ['Sonnet 5.5', 'sonnet', 'model'], 'un /model posterior manda');
+  assert.equal((await client.call('claude.model', {})).family, 'haiku', 'sin conversación: los ajustes');
+  await assert.rejects(client.call('claude.model', { conv: '../x' }), /inválida/);
+  if (setPrev) fs.writeFileSync(setF, setPrev); else fs.rmSync(setF);
   let d = await client.call('claude.transcript', { conv, cwd });
   assert.deepEqual(d.items.map((i) => `${i.k}:${i.title || i.text || ''}`), ['user:Revisa el pedido 547', 'ai:Voy a **mirar** la BD.', 'tool:Consultar la BD', 'res:1 fila', 'tool:/x/y.js'], 'sin metadatos, pensamiento ni subagentes');
   assert.equal(d.items[2].input, 'node frap-db.js x "SELECT 1"');
