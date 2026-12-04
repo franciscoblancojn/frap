@@ -2138,7 +2138,7 @@ const ops = {
       if (st.isFile() && st.size <= 200 * 1024) text = fs.readFileSync(f, 'utf8');
     }
     const r = messages.importPrLink(url, session, text);
-    if (r.created) broadcast({ ev: 'msgs' });
+    if (r.created || r.merged) broadcast({ ev: 'msgs' });
     return r;
   },
   'msgs.importFile': ({ path: p, session }) => {

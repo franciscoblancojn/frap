@@ -11,6 +11,7 @@ const os = require('os');
 const path = require('path');
 const ws = require('../bridge/ws');
 const issuesMod = require('../bridge/issues');
+const messagesMod = require('../bridge/messages');
 
 const TOKEN = 'test-token-123';
 let bridge;
@@ -907,6 +908,36 @@ test('msgs.*: mensajes para personas y de PR en local/mensajes, estados, vincula
   // sin archivo: el texto que la IA sugirió en pantalla
   imp = await client.call('msgs.importPr', { url: 'https://github.com/org/app/pull/new/fix/oferta', text: 'Fix: la oferta\n\n- guarda la oferta' });
   assert.deepEqual([imp.created, imp.msg.pr.accion, imp.msg.texto], [true, 'nuevo', 'Fix: la oferta\n\n- guarda la oferta']);
+  // «Crear PR» + la descripción que la IA dejó en mensajes/*.md: UN solo mensaje (en cualquier orden), con título y descripción
+  const prBody = '**Título:** QA: integración AVE-1 — frontend\n\n**Base:** `qa` · **Rama:** `x`\n\n## Qué incluye\n- el merge\n';
+  const sA = { sid: 'x3', cwd: root, title: 'integración' };
+  const fA = path.join(mdir, '2026-12-03-github-pr-integracion-qa.md');
+  fs.writeFileSync(fA, prBody);
+  imp = await client.call('msgs.importFile', { path: fA, session: sA });
+  const idA = imp.msg.id;
+  const cmpA = 'https://github.com/org/app-product/compare/qa...LINEAR-AVE-1-integracion-qa?expand=1';
+  imp = await client.call('msgs.importPr', { url: cmpA, session: sA });
+  assert.deepEqual([imp.created, imp.merged, imp.msg.id, imp.msg.tipo, imp.msg.pr.accion, imp.msg.titulo], [false, true, idA, 'pr', 'nuevo', 'Crear PR LINEAR-AVE-1-integracion-qa → qa (app-product)'], 'archivo y luego enlace: el mismo mensaje');
+  const sB = { sid: 'x4', cwd: root, title: 'otra' };
+  const cmpB = 'https://github.com/org/app-product/compare/qa...LINEAR-AVE-2?expand=1';
+  imp = await client.call('msgs.importPr', { url: cmpB, session: sB });
+  const idB = imp.msg.id;
+  assert.match(imp.msg.texto, /^Crear el pull request/);
+  const fB = path.join(mdir, '2026-12-03-integracion-qa.md');
+  fs.writeFileSync(fB, prBody);
+  imp = await client.call('msgs.importFile', { path: fB, session: sB });
+  assert.deepEqual([imp.created, imp.merged, imp.msg.id, imp.msg.texto], [false, true, idB, prBody.trim()], 'enlace y luego archivo: el mismo mensaje');
+  imp = await client.call('msgs.importPr', { url: cmpB, session: sB });
+  assert.equal(imp.msg.id, idB);
+  const fC = path.join(mdir, '2026-12-03-otro.md');
+  fs.writeFileSync(fC, `Título: Fix C\n\nAbrir: ${cmpB.replace('AVE-2', 'AVE-3')}\n`);
+  imp = await client.call('msgs.importFile', { path: fC, session: null });
+  assert.deepEqual([imp.created, imp.msg.tipo, imp.msg.pr.accion], [true, 'pr', 'nuevo'], 'archivo con enlace compare: es un «Crear PR»');
+  const allPr = (await client.call('msgs.list')).mensajes.filter((m) => /LINEAR-AVE-[12]/.test((m.pr && m.pr.url) || '') || m.texto === prBody.trim());
+  assert.equal(allPr.length, 2, 'sin duplicados');
+  assert.deepEqual(messagesMod.splitPr(prBody), { title: 'QA: integración AVE-1 — frontend', body: '## Qué incluye\n- el merge' });
+  assert.deepEqual(messagesMod.splitPr('# Fix oferta\n\n- algo'), { title: 'Fix oferta', body: '- algo' });
+  assert.deepEqual(messagesMod.splitPr('Hola\n\n- algo'), { title: '', body: 'Hola\n\n- algo' });
   await assert.rejects(client.call('msgs.importPr', { url: 'https://github.com/org/app/issues/3' }), /pull request/);
   await assert.rejects(client.call('msgs.importPr', { url: cmp + '&x', desc: '/etc/passwd' }), /fuera de|\.md/);
 

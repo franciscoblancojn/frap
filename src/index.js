@@ -6295,6 +6295,7 @@
       try {
         const r = await Bridge.call('msgs.importFile', { path: f, session });
         if (r.created) toast(`✉ Mensaje guardado en Mensajes${r.msg.para ? ` (para ${r.msg.para})` : ''}${r.msg.pr ? ` · PR #${r.msg.pr.numero || ''}` : ''}`, 'ok');
+        else if (r.merged) toast(`🔀 Descripción del PR guardada en «${r.msg.titulo}»`, 'ok');
       } catch (_) { // aún no existe o no es un mensaje: se reintenta un par de veces si vuelve a salir
         t.msgFail = t.msgFail || new Map();
         const n = (t.msgFail.get(f) || 0) + 1;
@@ -6325,6 +6326,7 @@
       t.prSeen.add(url);
       try {
         const r = await Bridge.call('msgs.importPr', { url, session, ...(isNew && descs.length ? { desc: descs[descs.length - 1] } : isNew && suggested ? { text: suggested } : {}) });
+        if (r.merged) toast(`🔀 ${r.msg.titulo} · en Mensajes (con su descripción)`, 'ok');
         if (r.created) { toast(`🔀 ${r.msg.titulo} · en Mensajes`, 'ok'); if (isNew && !descs.length) t.prAuto.set(url, { id: r.msg.id, texto: r.msg.texto }); }
       } catch (_) { /* no es un PR */ }
     }
@@ -6359,6 +6361,68 @@
     if (m.id != null && Bridge.ready) Bridge.call('msgs.save', { msg: { id: m.id, copiedAt: new Date().toISOString() } }).then(() => loadMsgs()).catch(() => {});
     renderMessages();
     toast(`Mensaje${m.para ? ` para ${m.para}` : ''} copiado · cuando lo envíes, márcalo con ✓`, 'ok');
+  }
+  // ----- PR por crear: título y descripción por separado (cada uno va en su campo de GitHub/GitLab) -----
+  /** ¿Es un «Crear PR»? (aún sin número) */
+  const isNewPr = (m) => !!(m && m.tipo === 'pr' && m.pr && m.pr.accion === 'nuevo' && !m.pr.numero);
+  // igual que splitPr de bridge/messages.js
+  const PR_TITLE_RE = /^\s*(?:#{1,6}\s+)?(?:\*\*|__)?(?:t[ií]tulo|title)(?:\s+del?\s+(?:pr|pull request|mr))?(?:\s*:\s*(?:\*\*|__)|(?:\*\*|__)\s*:|\s*:)\s*(.+?)\s*$/i;
+  const PR_META_RE = /^\s*(?:\*\*|__)?(?:base|rama|cabeza|head|branch|compare)\b[^:\n]{0,20}:/i;
+  /** Texto de un PR → {title, body}: título de «Título: …» o del # encabezado; la cabecera no va en la descripción. */
+  function prSplit(texto) {
+    const lines = stripComments(texto).replace(/\r/g, '').split('\n');
+    const firstSec = lines.findIndex((l) => /^#{2,6}\s/.test(l));
+    const head = firstSec < 0 ? Math.min(lines.length, 8) : firstSec;
+    let title = '';
+    let ti = -1;
+    for (let i = 0; i < head; i++) { const mm = lines[i].match(PR_TITLE_RE); if (mm) { title = mm[1]; ti = i; break; } }
+    if (ti < 0) {
+      const i = lines.findIndex((l) => l.trim());
+      if (i >= 0 && i < head && /^#\s+\S/.test(lines[i])) { title = lines[i].replace(/^#\s+/, ''); ti = i; }
+    }
+    if (ti < 0) return { title: '', body: lines.join('\n').trim() };
+    title = title.replace(/^(\*\*|__)(.*)\1$/, '$2').replace(/^`([^`]*)`$/, '$1').trim();
+    const end = firstSec < 0 ? ti + 1 : firstSec;
+    const body = lines.filter((l, i) => !(i === ti || (i < end && (/^#\s/.test(l) || PR_META_RE.test(l))) || (i > ti && i < ti + 4 && firstSec < 0 && PR_META_RE.test(l))));
+    return { title, body: body.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
+  }
+  /** Título y descripción de un «Crear PR». Sin «Título:» en el texto, el título es la rama; sin descripción (solo el texto de relleno), body ''. */
+  function prParts(m) {
+    const placeholder = /^(?:Crear el pull request|Pull request #\d+)[^\n]*\.$/.test(String(m.texto || '').trim());
+    const sp = placeholder ? { title: '', body: '' } : prSplit(m.texto);
+    let title = sp.title;
+    if (!title) {
+      const t = String(m.titulo || '');
+      title = /^Crear PR\s/.test(t) ? t.replace(/^Crear PR\s+/, '').replace(/\s+→.*$/, '') : t;
+    }
+    return { title, body: sp.body };
+  }
+  const msgCopiedPart = new Set(); // `${id}:title` / `${id}:body` copiados en esta sesión de la página
+  function msgCopyPart(m, part) {
+    const pp = prParts(m);
+    const text = part === 'title' ? pp.title : pp.body;
+    if (!text) { toast(part === 'title' ? 'Este PR no tiene título' : 'La IA no dejó la descripción de este PR', 'err'); return; }
+    copyText(text);
+    msgCopiedPart.add(`${m.id}:${part}`);
+    msgCopied.add(m.id);
+    if (m.id != null && Bridge.ready) Bridge.call('msgs.save', { msg: { id: m.id, copiedAt: new Date().toISOString() } }).then(() => loadMsgs()).catch(() => {});
+    renderMessages();
+    readerRefreshCards();
+    toast(part === 'title' ? `Título del PR copiado: ${text.length > 70 ? `${text.slice(0, 67)}…` : text}` : `Descripción del PR copiada (${text.split('\n').length} líneas)`, 'ok');
+  }
+  /** Botones «Título» y «Descripción» de un «Crear PR». */
+  function prCopyBtns(m, stop) {
+    const pp = prParts(m);
+    const btn = (part, label, tip) => {
+      const done = msgCopiedPart.has(`${m.id}:${part}`);
+      const empty = !(part === 'title' ? pp.title : pp.body);
+      return h(`button.mini.msg-copy${done ? '.done' : ''}`, {
+        disabled: empty,
+        title: empty ? 'La IA no dejó la descripción del PR (edita el mensaje para agregarla)' : `${tip}${done ? ' · ya copiado, clic: otra vez' : ''}`,
+        onclick: (e) => { if (stop) e.stopPropagation(); msgCopyPart(m, part); },
+      }, `${done ? '✓' : '📋'} ${label}`);
+    };
+    return [btn('title', 'Título', `Copiar el título del PR:\n${pp.title}`), btn('body', 'Descripción', 'Copiar la descripción del PR (Markdown, tal cual para GitHub)')];
   }
   const msgSetSent = (m, sent) => msgSave({ id: m.id, estado: sent ? 'enviado' : 'pendiente' }, true);
   async function msgMarkCopiedSent(list) {
@@ -6422,7 +6486,10 @@
       ],
       foot: [
         m ? h('button.danger', { onclick: async () => { if (!(await confirmBox(`¿Borrar el mensaje #${m.id}?`, m.titulo))) { msgModal(m); return; } try { await Bridge.call('msgs.delete', { id: m.id }); await loadMsgs(); } catch (e) { toast(e.message, 'err'); } } }, 'Borrar') : null,
-        m ? h('button', { onclick: () => { msgCopy({ ...m, texto: texto.value }); } }, '📋 Copiar') : null,
+        ...(m && isNewPr(m) ? [
+          h('button', { onclick: () => msgCopyPart({ ...m, texto: texto.value }, 'title') }, '📋 Título'),
+          h('button', { onclick: () => msgCopyPart({ ...m, texto: texto.value }, 'body') }, '📋 Descripción'),
+        ] : [m ? h('button', { onclick: () => { msgCopy({ ...m, texto: texto.value }); } }, '📋 Copiar') : null]),
         h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar'),
       ],
     });
@@ -6430,7 +6497,10 @@
   }
   function msgMenu(ev, m) {
     popMenu(ev, [
-      { label: '📋 Copiar (WhatsApp)', action: () => msgCopy(m) },
+      ...(isNewPr(m) ? [
+        { label: '📋 Copiar título del PR', action: () => msgCopyPart(m, 'title') },
+        { label: '📋 Copiar descripción del PR', disabled: !prParts(m).body, action: () => msgCopyPart(m, 'body') },
+      ] : [{ label: '📋 Copiar (WhatsApp)', action: () => msgCopy(m) }]),
       { label: '⧉ Copiar solo el texto', action: () => { copyText(m.texto); toast('Texto copiado', 'ok'); } },
       m.estado === 'enviado' ? { label: '⏳ Marcar pendiente', action: () => msgSetSent(m, false) } : { label: '✓ Marcar enviado', action: () => msgSetSent(m, true) },
       { label: '✎ Editar…', action: () => msgModal(m) },
@@ -6554,7 +6624,7 @@
         p ? h('span.msg-to', { style: tp ? `color:${teamColor(tp)}` : '' }, tp ? teamAvatar(tp, '.sm') : '👤', ` ${p.name.split(' ')[0]}`) : null,
         m.pr ? h('a.msg-pr', { href: m.pr.url, title: `Abrir ${m.pr.url}`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); openPageTab({ url: m.pr.url }); } }, m.pr.accion === 'nuevo' && !m.pr.numero ? '🔀 Crear PR' : `↗ PR${m.pr.numero ? ` #${m.pr.numero}` : ''}`) : null,
         h('span.grow'),
-        h(`button.mini.msg-copy${isCopied(m) ? '.done' : ''}`, { title: isCopied(m) ? `Copiado${m.copiedAt ? ` el ${new Date(m.copiedAt).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · clic: copiar otra vez` : 'Copiar con formato de WhatsApp (con el nombre de la sesión arriba)', onclick: (e) => { e.stopPropagation(); msgCopy(m); } }, isCopied(m) ? '✓ Copiado' : '📋 Copiar'),
+        ...(isNewPr(m) ? prCopyBtns(m, true) : [h(`button.mini.msg-copy${isCopied(m) ? '.done' : ''}`, { title: isCopied(m) ? `Copiado${m.copiedAt ? ` el ${new Date(m.copiedAt).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · clic: copiar otra vez` : 'Copiar con formato de WhatsApp (con el nombre de la sesión arriba)', onclick: (e) => { e.stopPropagation(); msgCopy(m); } }, isCopied(m) ? '✓ Copiado' : '📋 Copiar')]),
         h(`button.icon.mini.msg-sent${sent ? '.on' : ''}`, { title: sent ? 'Enviado · clic: volver a pendiente' : 'Marcar como enviado', onclick: (e) => { e.stopPropagation(); msgSetSent(m, !sent); } }, sent ? '✓' : '○')),
       open ? h('div.msg-detail',
         h('div.msg-body.md-body', mdBlocks(m.texto, (m.session && m.session.cwd) || '')),
@@ -6953,7 +7023,7 @@
         h('div.tr-msg-sub.muted', `#${m.id} · ${m.titulo}${sent ? ' · enviado' : ''}`)),
       accSel,
       m.pr ? h('button.mini', { title: m.pr.url, onclick: () => openPageTab({ url: m.pr.url }) }, m.pr.accion === 'nuevo' && !m.pr.numero ? '🔀 Crear PR' : `↗ Abrir PR${m.pr.numero ? ` #${m.pr.numero}` : ''}`) : null,
-      h(`button.mini.msg-copy${copied ? '.done' : ''}`, { title: 'Copiar con formato de WhatsApp (con el nombre de la sesión arriba)', onclick: () => msgCopy(m) }, copied ? '✓ Copiado' : `📋 Copiar${!m.pr && p ? ` para ${p.name.split(' ')[0]}` : ''}`),
+      ...(isNewPr(m) ? prCopyBtns(m, false) : [h(`button.mini.msg-copy${copied ? '.done' : ''}`, { title: 'Copiar con formato de WhatsApp (con el nombre de la sesión arriba)', onclick: () => msgCopy(m) }, copied ? '✓ Copiado' : `📋 Copiar${!m.pr && p ? ` para ${p.name.split(' ')[0]}` : ''}`)]),
       h(`button.icon.mini.msg-sent${sent ? '.on' : ''}`, { title: sent ? 'Enviado · clic: volver a pendiente' : 'Marcar como enviado', onclick: () => msgSetSent(m, !sent) }, sent ? '✓' : '○')].filter(Boolean));
   }
   /** Al cambiar los mensajes (copiar, enviado, acción…), se repintan sus tarjetas en las vistas abiertas. */

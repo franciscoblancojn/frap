@@ -157,6 +157,49 @@ function findSame(all, texto, tipo) {
   if (!k) return null;
   return all.find((m) => m.estado !== 'enviado' && (m.tipo || 'persona') === (tipo || 'persona') && textKey(m.texto) === k) || null;
 }
+// ---------- PR para crear: título + descripción ----------
+// «**Título:** …», «Título: …», «Title: …», «# Título del PR: …» (al principio del texto)
+const PR_TITLE_RE = /^\s*(?:#{1,6}\s+)?(?:\*\*|__)?(?:t[ií]tulo|title)(?:\s+del?\s+(?:pr|pull request|mr))?(?:\s*:\s*(?:\*\*|__)|(?:\*\*|__)\s*:|\s*:)\s*(.+?)\s*$/i;
+const PR_META_RE = /^\s*(?:\*\*|__)?(?:base|rama|cabeza|head|branch|compare)\b[^:\n]{0,20}:/i;
+/**
+ * Separa el texto de un PR por crear en título y descripción (lo que va en cada campo de GitHub/GitLab): el título sale
+ * de una línea «Título: …» de la cabecera o, si no hay, del `# encabezado` inicial; la cabecera (encabezado, título,
+ * «Base: … · Rama: …») no va en la descripción. → {title, body} (title '' si no hay)
+ */
+function splitPr(texto) {
+  const lines = String(texto || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\r/g, '').split('\n');
+  const firstSec = lines.findIndex((l) => /^#{2,6}\s/.test(l));
+  const head = firstSec < 0 ? Math.min(lines.length, 8) : firstSec;
+  let title = '';
+  let ti = -1;
+  for (let i = 0; i < head; i++) { const m = lines[i].match(PR_TITLE_RE); if (m) { title = m[1]; ti = i; break; } }
+  if (ti < 0) {
+    const i = lines.findIndex((l) => l.trim());
+    if (i >= 0 && i < head && /^#\s+\S/.test(lines[i])) { title = lines[i].replace(/^#\s+/, ''); ti = i; }
+  }
+  if (ti < 0) return { title: '', body: lines.join('\n').trim() };
+  title = title.replace(/^(\*\*|__)(.*)\1$/, '$2').replace(/^`([^`]*)`$/, '$1').trim();
+  // fuera: el título, los # encabezados y las líneas «Base: …» de la cabecera (lo que hay antes del primer ## o tras el título)
+  const end = firstSec < 0 ? ti + 1 : firstSec;
+  const body = lines.filter((l, i) => !(i === ti || (i < end && (/^#\s/.test(l) || PR_META_RE.test(l))) || (i > ti && i < ti + 4 && firstSec < 0 && PR_META_RE.test(l))));
+  return { title, body: body.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
+}
+/** ¿El archivo es la descripción de un PR? (nombre con pr/mr/pull, o una línea «Título: …» al principio) */
+function looksLikePrDesc(file, texto) {
+  const base = path.basename(String(file || '')).replace(/\.(md|txt)$/i, '');
+  return /(^|[-_])(pr|mr|pull)([-_]|$)/i.test(base) || String(texto || '').split('\n').slice(0, 8).some((l) => PR_TITLE_RE.test(l));
+}
+const RECENT_MS = 2 * 3600 * 1000;
+/** El texto de relleno de un «Crear PR» / «Pull request #N» creado sin descripción. */
+const isPlaceholder = (t) => /^(?:Crear el pull request|Pull request #\d+)[^\n]*\.$/.test(String(t || '').trim());
+const recent = (m) => Date.now() - Date.parse(m.created || 0) < RECENT_MS;
+const sameSess = (m, session) => !!(session && session.sid && m.session && m.session.sid === session.sid);
+/** El mensaje «Crear PR» (sin descripción de archivo) que se creó hace poco en esta sesión: la descripción va en él. */
+function findNewPrFor(all, session) {
+  return all.filter((m) => m.estado !== 'enviado' && m.pr && m.pr.accion === 'nuevo' && !m.pr.numero && !m.file && sameSess(m, session) && recent(m))
+    .sort((a, b) => b.id - a.id)[0] || null;
+}
+
 /**
  * Crea un mensaje (CLI frap-msg add/pr). Si ya hay uno sin enviar con el mismo texto (p. ej. importado del archivo
  * que la IA escribió en mensajes/), lo completa en vez de duplicarlo. → el mensaje
@@ -203,6 +246,25 @@ function importFile(file, content, session) {
     same.file = file;
     saveRaw(all);
     return { msg: same, created: false };
+  }
+  // descripción de un PR por crear: va en su mensaje «Crear PR» (el del enlace compare/… que trae el archivo o, si no
+  // trae enlace, el que se creó hace poco en esta sesión), no en uno aparte
+  const newLink = (raw.match(/https?:\/\/[^\s"'<>)\]`]+/g) || []).map(prLink).find((x) => x && x.kind === 'new') || null;
+  const target = newLink ? all.find((m) => m.pr && m.pr.url === newLink.url && m.estado !== 'enviado')
+    : looksLikePrDesc(file, texto) ? findNewPrFor(all, session) : null;
+  if (target) {
+    const m = upsert({ id: target.id, texto });
+    const fresh = loadRaw();
+    fresh.find((x) => x.id === m.id).file = file;
+    saveRaw(fresh);
+    return { msg: { ...m, file }, created: false, merged: true };
+  }
+  if (newLink) {
+    const r = importPrLink(newLink.url, session, texto);
+    const fresh = loadRaw();
+    fresh.find((x) => x.id === r.msg.id).file = file;
+    saveRaw(fresh);
+    return { msg: { ...r.msg, file }, created: r.created };
   }
   const base = path.basename(file).replace(/\.(md|txt)$/i, '');
   const parts = base.replace(/^\d{4}-\d{2}-\d{2}[-_]?/, '').split(/[-_]+/).filter(Boolean);
@@ -257,12 +319,23 @@ function importPrLink(url, session, desc) {
   if (!info) throw new Error('No es un enlace de pull request');
   const all = loadRaw();
   const prev = all.find((m) => m.pr && m.pr.url === info.url);
-  if (prev) return { msg: prev, created: false };
   const repo = (() => { try { return new URL(info.url).pathname.split('/').filter(Boolean).slice(0, 2).join('/'); } catch (_) { return ''; } })();
   const body = String(desc || '').replace(/<!--[\s\S]*?-->\s*/g, '').trim().slice(0, 20000);
   const titulo = info.kind === 'new'
     ? `Crear PR${info.rama ? ` ${info.rama}` : ''}${info.base ? ` → ${info.base}` : ''}${repo ? ` (${repo.split('/')[1]})` : ''}`
     : `PR #${info.numero}${repo ? ` (${repo.split('/')[1]})` : ''}`;
+  if (prev) {
+    // ya estaba con el texto de relleno y ahora llega la descripción: se completa
+    if (body && prev.estado !== 'enviado' && isPlaceholder(prev.texto)) return { msg: upsert({ id: prev.id, texto: body }), created: false, merged: true };
+    return { msg: prev, created: false };
+  }
+  if (info.kind === 'new') {
+    // la IA ya dejó la descripción del PR en un archivo de mensajes/ en esta sesión (se importó como mensaje suelto):
+    // ese mensaje pasa a ser el «Crear PR», en vez de crear otro
+    const desc1 = all.filter((m) => m.estado !== 'enviado' && !m.pr && m.file && sameSess(m, session) && recent(m) && looksLikePrDesc(m.file, m.texto))
+      .sort((a, b) => b.id - a.id)[0];
+    if (desc1) return { msg: upsert({ id: desc1.id, tipo: 'pr', titulo, pr: { url: info.url, accion: 'nuevo' } }), created: false, merged: true };
+  }
   const texto = body || (info.kind === 'new'
     ? `Crear el pull request${info.rama ? ` de \`${info.rama}\`` : ''}${info.base ? ` hacia \`${info.base}\`` : ''}${repo ? ` en ${repo}` : ''}.`
     : `Pull request #${info.numero}${repo ? ` de ${repo}` : ''}.`);
@@ -312,6 +385,6 @@ Acciones de PR: review (pedir revisión), aprobado, cambios (pedir cambios), com
 const skill = require('./wordpress').skillManager('frap-mensajes', SKILL_MARK, skillText);
 
 module.exports = {
-  MSG_FILE, CLI, TIPOS, ESTADOS, PR_ACCIONES, list, upsert, add, remove, normAccion, prNumber, isMsgFile, importFile, prLink, importPrLink,
+  MSG_FILE, CLI, TIPOS, ESTADOS, PR_ACCIONES, list, upsert, add, remove, normAccion, prNumber, isMsgFile, importFile, prLink, importPrLink, splitPr,
   skillText, skillStatus: () => skill.status(), setSkill: (on) => skill.set(on),
 };

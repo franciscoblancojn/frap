@@ -162,6 +162,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 .msg-pr:hover { text-decoration: underline; }
 .msg button.msg-copy { background: var(--ok); color: var(--bg); border: none; font-weight: 600; padding: 1px 8px; }
 .msg button.msg-copy.done { background: var(--orange, #ff9e64); }
+.msg button.msg-copy:disabled, .tr-msg button.msg-copy:disabled { opacity: .4; cursor: default; }
 .msg button.msg-sent { color: var(--fg-3); }
 .msg button.msg-sent.on { color: var(--ok); }
 .msg-detail { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; cursor: default; }
