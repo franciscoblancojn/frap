@@ -12861,9 +12861,17 @@
       value: p.id, label: `${p.name}${project(p.id) ? ' (reemplaza)' : ''}`, sub: p.folders.map(tilde).join(', '),
       children: (() => {
         const used = new Set();
+        const convs = new Map(); // conversación de IA → título de la primera terminal exportada con ella
         return (p.terminals || []).map((t, i) => {
-          const open = termOpenMatch(t, used);
-          return { value: i, label: `${t.title || t.kind}${open ? ' · ya abierta' : ''}`, sub: t.kind, checked: !open };
+          const conv = t.agent && t.agent.session;
+          // dos terminales con la misma conversación de IA son la misma: solo se reabre una
+          const dupOf = conv ? convs.get(conv) : null;
+          if (conv && !convs.has(conv)) convs.set(conv, t.title || t.kind);
+          const open = dupOf != null ? null : termOpenMatch(t, used);
+          const openName = open ? termTitle(open) : '';
+          const note = dupOf != null ? ` · misma conversación que «${dupOf}»`
+            : open ? (openName && openName !== t.title ? ` · ya abierta como «${openName}»` : ' · ya abierta') : '';
+          return { value: i, label: `${t.title || t.kind}${note}`, sub: t.kind, checked: !open && dupOf == null };
         });
       })(),
     })));
