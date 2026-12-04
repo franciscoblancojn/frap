@@ -125,7 +125,7 @@
     sftp: { hostId: null, local: null, remote: {}, hidden: false }, // datos de la vista Archivos (SFTP) enlazada; remote = última ruta por servidor
     notes: { gitignore: true }, // datos de la vista Notas enlazada: gitignore = agregar NOTES.md al .gitignore
     code: { groups: [{ tabs: [], active: null }], focus: 0, expanded: [], side: 'tree', hidden: false, wrap: false, cursors: {} }, // vista Código enlazada
-    voice: { lang: 'es' }, // módulo de voz (panel derecho): idioma para whisper.cpp ("auto" = detectar)
+    voice: { lang: 'es', review: true }, // módulo de voz (panel derecho): idioma para whisper.cpp ("auto" = detectar); review: el texto queda para editarlo antes de pegarlo
     // alertas (antes «temporizadores»): [{id, icon, title, desc, kind: 'repeat'|'once'|'at'|'daily', every (seg; repeat/once),
     //   time 'HH:MM' y date 'AAAA-MM-DD' (at) o days [0-6] (daily), mode: 'toast'|'modal', sound, enabled, nextAt, startedAt,
     //   ia (la pidió la IA), session {sid, title, icon, projectId, cwd}}]
@@ -4190,8 +4190,13 @@
       const r = await Bridge.call('voice.transcribe', { audio: bytesToBase64(wav), lang: state.voice.lang || 'es' });
       if (!r.text) { toast('No se entendió nada: habla más cerca del micrófono'); return; }
       voice.last = r.text;
+      if (voice.lastEl) voice.lastEl.value = r.text;
       const t = voiceTarget(); // la ventana donde estás al terminar
-      if (t) {
+      if (state.voice.review !== false) {
+        // queda en el cuadro del módulo de voz para corregirlo; se pega con ⤶ (Ctrl+Enter)
+        voice.focusLast = true;
+        toast(`Texto listo (${(r.ms / 1000).toFixed(1)} s): corrígelo y pulsa ⤶ Pegar (Ctrl+Enter)`, 'ok');
+      } else if (t) {
         sendToTerminal(r.text, false);
         toast(`Pegado en ${termTitle(t)} (${(r.ms / 1000).toFixed(1)} s)`, 'ok');
       } else {
@@ -4288,7 +4293,16 @@
         j.busy ? h('span.muted', j.phase) : null,
         !j.busy && j.text ? h('button.icon.mini', { title: 'Copiar el texto', onclick: () => { copyText(j.text); toast('Texto copiado', 'ok'); } }, '⧉') : null,
         h('button.icon.mini', { title: j.busy ? 'Cancelar' : 'Quitar', onclick: () => { j.cancel = true; voice.file = null; renderVoice(); } }, '✕')),
-      j.text ? h('pre.voice-file-text', j.text) : j.error ? h('div.voice-warn', j.error) : null);
+      j.text ? voiceFileText(j) : j.error ? h('div.voice-warn', j.error) : null);
+  }
+  /** Texto de un audio, editable (el mismo nodo entre repintados: no se pierde el cursor al escribir). */
+  function voiceFileText(j) {
+    if (!j.textEl) {
+      j.textEl = h('textarea.voice-file-text', { spellcheck: true, title: 'Puedes corregir el texto antes de copiarlo' });
+      j.textEl.addEventListener('input', () => { j.text = j.textEl.value; });
+    }
+    if (document.activeElement !== j.textEl && j.textEl.value !== j.text) j.textEl.value = j.text;
+    return j.textEl;
   }
   // soltar un archivo de audio sobre el módulo de voz: igual que 🎧
   (() => {
@@ -4342,13 +4356,54 @@
         h('button.icon.voice-file-btn', { title: 'Audio a texto: elige un archivo de audio (mp3, ogg/opus de WhatsApp, m4a, wav…) y el texto queda aquí para copiarlo; no se manda a la IA. También puedes soltar el archivo sobre este módulo', disabled: !!(voice.file && voice.file.busy), onclick: voicePickFile }, '🎧'),
         lang),
       st && !st.ready ? h('div.voice-warn', 'Motor de voz sin instalar · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); voiceInstallHelp(st); } }, 'cómo instalar')) : null,
-      voice.last && !rec ? h('div.voice-last',
-        h('span.grow', { title: voice.last }, `“${voice.last}”`),
-        h('button.icon.mini', { title: 'Copiar', onclick: () => { copyText(voice.last); toast('Copiado', 'ok'); } }, '⧉'),
-        t ? h('button.icon.mini', { title: `Pegar otra vez en "${termTitle(t)}"`, onclick: () => sendToTerminal(voice.last, false) }, '⤶') : null,
-        h('button.icon.mini', { title: 'Quitar', onclick: () => { voice.last = ''; renderVoice(); } }, '✕')) : null,
+      voice.last && !rec ? voiceLastBox(t) : null,
+      h('label.voice-review', { title: 'Encendido: lo que dictas queda aquí para corregirlo y lo pegas tú. Apagado: se pega solo en la IA' },
+        (() => { const c = h('input', { type: 'checkbox' }); c.checked = state.voice.review !== false; c.addEventListener('change', () => { state.voice.review = c.checked; save(); }); return c; })(),
+        h('span', 'Revisar el texto antes de pegarlo')),
       voiceFileBox(),
     ].filter(Boolean)); // replaceChildren(null) insertaría el texto "null"
+  }
+
+  /** Lo último que dictaste, editable: ⤶ lo pega (sin Enter) en la IA, ↵ lo pega y lo envía. */
+  function voiceLastBox(t) {
+    if (!voice.lastEl) {
+      voice.lastEl = h('textarea.voice-last-text', { spellcheck: true, rows: 3, placeholder: 'Texto dictado' });
+      voice.lastEl.value = voice.last;
+      voice.lastEl.addEventListener('input', () => { voice.last = voice.lastEl.value; voiceGrow(); });
+      voice.lastEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); voicePaste(e.shiftKey); }
+        if (e.key === 'Escape') { e.stopPropagation(); voice.lastEl.blur(); }
+      });
+    }
+    if (document.activeElement !== voice.lastEl && voice.lastEl.value !== voice.last) voice.lastEl.value = voice.last;
+    const where = t ? `"${termTitle(t)}"` : 'la terminal activa';
+    const box = h('div.voice-last',
+      voice.lastEl,
+      h('div.voice-last-acts',
+        h('button.mini.primary', { disabled: !t, title: t ? `Pegar en ${where} sin enviar (Ctrl+Enter): ahí puedes seguir escribiendo` : VOICE_INCOMPATIBLE, onclick: () => voicePaste(false) }, '⤶ Pegar'),
+        h('button.mini', { disabled: !t, title: t ? `Pegar en ${where} y enviarlo (Ctrl+Shift+Enter)` : VOICE_INCOMPATIBLE, onclick: () => voicePaste(true) }, '↵ Enviar'),
+        h('span.grow'),
+        h('button.icon.mini', { title: 'Copiar', onclick: () => { copyText(voice.last); toast('Copiado', 'ok'); } }, '⧉'),
+        h('button.icon.mini', { title: 'Quitar', onclick: () => { voice.last = ''; voice.lastEl.value = ''; renderVoice(); } }, '✕')));
+    requestAnimationFrame(() => {
+      voiceGrow();
+      if (voice.focusLast) { voice.focusLast = false; voice.lastEl.focus(); voice.lastEl.setSelectionRange(voice.lastEl.value.length, voice.lastEl.value.length); }
+    });
+    return box;
+  }
+  function voiceGrow() {
+    const el = voice.lastEl;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(220, Math.max(48, el.scrollHeight + 2))}px`;
+  }
+  function voicePaste(enter) {
+    const text = String(voice.last || '').trim();
+    if (!text) return;
+    const t = voiceTarget();
+    if (!t) { toast(VOICE_INCOMPATIBLE, 'err'); return; }
+    activate(t.sid);
+    if (sendToTerminal(text, enter)) toast(enter ? `Enviado a ${termTitle(t)}` : `Pegado en ${termTitle(t)}`, 'ok');
   }
 
   // ---------- editor de código: vista por proyecto (CodeMirror 5 en src/vendor/codemirror) ----------
@@ -10828,7 +10883,7 @@
           h('div.field', { style: 'width:150px' }, h('label', 'flag carpeta extra'), l.add))),
         h('h4', { style: 'margin:8px 0 0' }, 'Atajos'),
         h('p.muted.mono', { style: 'margin:0;font-size:11px;white-space:pre-line' },
-          'Alt+1…9  ir a pestaña\nAlt+Shift+T  nueva shell   ·   Alt+Shift+C/X/O  claude/codex/opencode   ·   Alt+Shift+D  DB   ·   Alt+Shift+G  Git   ·   Alt+Shift+F  Archivos   ·   Alt+Shift+N  Notas   ·   Alt+Shift+V  hablar (voz)   ·   Alt+Shift+M  música ⏯\nAlt+Shift+W  cerrar pestaña   ·   Alt+Shift+B / P  ocultar paneles\nCtrl+Shift+C  copiar selección   ·   Ctrl+Shift+V  pegar'),
+          'Alt+1…9  ir a pestaña\nAlt+Shift+T  nueva shell   ·   Alt+Shift+C/X/O  claude/codex/opencode   ·   Alt+Shift+D  DB   ·   Alt+Shift+G  Git   ·   Alt+Shift+F  Archivos   ·   Alt+Shift+N  Notas   ·   Alt+Shift+V  hablar (voz)   ·   Alt+Shift+M  música ⏯   ·   Alt+Shift+Y  FRAP Visor\nAlt+Shift+W  cerrar pestaña   ·   Alt+Shift+B / P  ocultar paneles\nCtrl+Shift+C  copiar selección   ·   Ctrl+Shift+V  pegar'),
       ],
       foot: [h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar')],
     });
@@ -12565,7 +12620,7 @@
   function isAppShortcut(e) {
     if (!e.altKey || e.ctrlKey || e.metaKey) return false;
     if (!e.shiftKey && /^Digit[1-9]$/.test(e.code)) return true;
-    return e.shiftKey && ['KeyT', 'KeyW', 'KeyB', 'KeyP', 'KeyC', 'KeyX', 'KeyO', 'KeyD', 'KeyM', 'KeyG', 'KeyF', 'KeyN', 'KeyV', 'KeyE', 'KeyR'].includes(e.code);
+    return e.shiftKey && ['KeyT', 'KeyW', 'KeyB', 'KeyP', 'KeyC', 'KeyX', 'KeyO', 'KeyD', 'KeyM', 'KeyG', 'KeyF', 'KeyN', 'KeyV', 'KeyE', 'KeyR', 'KeyY'].includes(e.code);
   }
   document.addEventListener('keydown', (e) => {
     if (!$('#alarm').classList.contains('hidden')) return; // el aviso bloqueante tiene prioridad
@@ -12598,6 +12653,7 @@
         break;
       case 'KeyB': togglePanel('left'); break;
       case 'KeyP': togglePanel('right'); break;
+      case 'KeyY': openVisor(); break;
       default: break;
     }
   }, true);
@@ -13110,6 +13166,165 @@
     if (skipped) toast(`${skipped} terminal(es) ya estaban abiertas con su conversación: no se duplicaron`, 'ok');
   }
 
+  // ======================================================================
+  // 👁 FRAP Visor: todas las sesiones abiertas en tarjetas, a pantalla completa
+  // ======================================================================
+  // Estado de cada una (terminada · en espera · trabajando · inactiva · cerrada), modelo (claude), lo último que se ve en
+  // la terminal, sus procesos y conexiones. Clic en una tarjeta: va a esa sesión. Se refresca solo mientras está abierto.
+  const visor = { el: null, timer: null, procs: {}, models: new Map(), filter: 'all', q: '' };
+  const VISOR_STATES = {
+    waiting: { label: 'En espera', ico: '●', order: 0 },
+    done: { label: 'Terminada', ico: '✓', order: 1 },
+    busy: { label: 'Trabajando', ico: '◌', order: 2 },
+    idle: { label: 'Inactiva', ico: '○', order: 3 },
+    dead: { label: 'Cerrada', ico: '✕', order: 4 },
+  };
+  function visorState(t) {
+    if (t.info.alive === false) return 'dead';
+    const n = t.info.notice;
+    if (n && n.kind === 'waiting') return 'waiting';
+    if (n && n.kind === 'done') return 'done';
+    return isBusy(t) ? 'busy' : 'idle';
+  }
+  /** Lo último que se ve en la terminal (sin bordes ni la ayuda de abajo de las IA). */
+  function visorTail(t, max = 5) {
+    const b = t.term.buffer.active;
+    const end = Math.min(b.length, b.baseY + b.cursorY + 1);
+    const out = [];
+    for (let i = end - 1; i >= Math.max(0, end - 60) && out.length < max; i--) {
+      const l = b.getLine(i);
+      if (!l) continue;
+      const txt = l.translateToString(true).replace(/[│┃▎▌]/g, ' ').replace(/\s+$/, '');
+      if (!txt.trim() || /^[\s─━═╭╮╰╯┌┐└┘>❯▐▛▜▝▘█]*$/.test(txt)) continue;
+      if (/(shift\+tab|\? for shortcuts|auto mode|bypass permissions|accept edits|ctrl\+[a-z] to|Pasted text #)/i.test(txt)) continue;
+      out.unshift(txt.trim().slice(0, 160));
+    }
+    return out;
+  }
+  const VISOR_NET_RE = /^(?:\S*\/)?(ssh|sftp|scp|psql|mysql|mariadb|sqlite3|redis-cli|mongosh?|cloudflared|ngrok|rsync|curl|wget|kubectl|docker)\b/;
+  async function visorPoll() {
+    clearTimeout(visor.timer);
+    if (!visor.el) return;
+    if (Bridge.ready) {
+      try { visor.procs = await Bridge.call('ps'); } catch (_) { /* sigue con lo último */ }
+      // modelo de las sesiones de claude (cada ~15 s)
+      for (const t of terms.values()) {
+        if (!isClaudeTerm(t) || t.info.alive === false) continue;
+        const m = t.info.meta || {};
+        const prev = visor.models.get(t.sid);
+        if (prev && Date.now() - prev.at < 15000) continue;
+        visor.models.set(t.sid, { at: Date.now(), name: prev ? prev.name : '' });
+        Bridge.call('claude.model', { conv: (m.agent && m.agent.tool === 'claude' && m.agent.session) || null, cwd: m.cwd || null })
+          .then((r) => { visor.models.set(t.sid, { at: Date.now(), name: r.model ? prettyModel(r.model) : '' }); })
+          .catch(() => {});
+      }
+    }
+    visorRender();
+    visor.timer = setTimeout(visorPoll, document.hidden ? 8000 : 2000);
+  }
+  function openVisor() {
+    if (visor.el) { closeVisor(); return; }
+    visor.el = h('div#visor', { role: 'dialog', 'aria-label': 'FRAP Visor' });
+    document.body.append(visor.el);
+    document.addEventListener('keydown', visorKey, true);
+    visorRender();
+    visorPoll();
+  }
+  function closeVisor() {
+    clearTimeout(visor.timer);
+    document.removeEventListener('keydown', visorKey, true);
+    if (visor.el) visor.el.remove();
+    visor.el = null;
+  }
+  function visorKey(e) {
+    if (e.key === 'Escape' && !modalClose && !popMenuEl) {
+      if (visor.q && document.activeElement && document.activeElement.classList.contains('visor-q')) { visor.q = ''; visorRender(true); e.preventDefault(); e.stopPropagation(); return; }
+      e.preventDefault(); e.stopPropagation(); closeVisor();
+    }
+  }
+  function visorGo(t) {
+    closeVisor();
+    activate(t.sid);
+  }
+  function visorCard(t) {
+    const st = visorState(t);
+    const S = VISOR_STATES[st];
+    const m = t.info.meta || {};
+    const p = m.projectId ? project(m.projectId) : null;
+    const person = teamOn() ? teamPerson(m.person) : null;
+    const tool = aiToolOf(t);
+    const kind = termKind(t);
+    const model = tool === 'claude' ? (visor.models.get(t.sid) || {}).name : '';
+    const rows = visor.procs[t.sid] || [];
+    // procesos: sin la propia shell/IA de la sesión (la raíz), los de más abajo
+    const nets = rows.filter((r) => VISOR_NET_RE.test(r.args));
+    const kids = rows.filter((r) => r.depth > 0 && !AGENT_RE.test(r.args.split(' ')[0]) && !nets.includes(r));
+    const ssh = kind === 'ssh' && m.sshId ? ((sshInfo && sshInfo.hosts) || []).find((x) => x.id === m.sshId) : null;
+    const tail = visorTail(t);
+    const cpu = rows.reduce((n, r) => n + r.cpu, 0);
+    const mem = rows.reduce((n, r) => n + r.rss, 0);
+    const ago = t.lastOut ? fmtAgo(t.lastOut) : '';
+    return h(`div.visor-card.st-${st}${t.sid === state.activeSid ? '.current' : ''}`, {
+      tabIndex: 0, title: `Ir a «${termTitle(t)}»`,
+      onclick: () => visorGo(t),
+      onkeydown: (e) => { if (e.key === 'Enter') visorGo(t); },
+    },
+      h('div.vc-head',
+        h('span.vc-ico', termIcon(t) ? iconNode(termIcon(t)) : kindIcon(kind) || h('span', '▸')),
+        h('div.vc-title',
+          h('b', termTitle(t)),
+          h('span.muted', [p ? p.name : 'Sin proyecto', tilde(m.cwd || '')].filter(Boolean).join(' · '))),
+        h(`span.vc-tag.st-${st}`, { title: st === 'done' && t.info.notice ? `Terminó ${fmtAgo(t.info.notice.at)}` : st === 'waiting' && t.info.notice ? t.info.notice.msg || 'Espera tu respuesta' : '' }, `${S.ico} ${S.label}`)),
+      h('div.vc-chips',
+        h('span.vc-chip', kindIcon(tool || kind), ` ${tool ? AI_NAMES[tool] : kind}`),
+        model ? h('span.vc-chip.model', { title: 'Modelo en uso' }, `🧠 ${model}`) : null,
+        person ? h('span.vc-chip', { style: `color:${teamColor(person)}` }, teamAvatar(person, '.sm'), ` ${person.name.split(' ')[0]}`) : null,
+        ssh ? h('span.vc-chip', { title: sshTarget(ssh) }, `🔐 ${ssh.name}`) : null,
+        termLocked(t) ? h('span.vc-chip', '🔒') : null),
+      tail.length ? h('pre.vc-tail', tail.join('\n')) : h('div.vc-tail.muted', t.info.alive === false ? 'La sesión terminó.' : 'Sin salida todavía.'),
+      kids.length || nets.length || ssh ? h('div.vc-procs',
+        nets.length || ssh ? h('div.vc-sub', h('span.vc-sub-h', '🔌 Conexiones'),
+          ssh ? h('span.vc-proc', `ssh ${sshTarget(ssh)}`) : null,
+          ...nets.slice(0, 3).map((r) => h('span.vc-proc', { title: r.args }, r.args.slice(0, 90)))) : null,
+        kids.length ? h('div.vc-sub', h('span.vc-sub-h', `⚙️ Procesos (${kids.length})`),
+          ...kids.slice(0, 3).map((r) => h('span.vc-proc', { title: r.args }, h('span', r.args.slice(0, 80)), h('span.muted', ` ${r.cpu.toFixed(0)}% · ${fmtTime(r.etime)}`))),
+          kids.length > 3 ? h('span.muted', `+${kids.length - 3} más`) : null) : null) : null,
+      h('div.vc-foot.muted',
+        h('span', ago ? `Última salida ${ago}` : ''),
+        h('span.grow'),
+        rows.length ? h('span', `${cpu.toFixed(0)}% CPU · ${fmtMem(mem)}`) : null));
+  }
+  function visorRender(focusQ) {
+    if (!visor.el) return;
+    const all = [...terms.values()].filter((t) => termKind(t) !== 'action');
+    const count = (k) => all.filter((t) => visorState(t) === k).length;
+    const words = visor.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const hay = (t) => { const m = t.info.meta || {}; const p = m.projectId ? project(m.projectId) : null; return `${termTitle(t)} ${p ? p.name : ''} ${m.cwd || ''} ${termKind(t)}`.toLowerCase(); };
+    const list = all.filter((t) => (visor.filter === 'all' || visorState(t) === visor.filter) && words.every((w) => hay(t).includes(w)))
+      .sort((a, b) => VISOR_STATES[visorState(a)].order - VISOR_STATES[visorState(b)].order || (b.lastOut || 0) - (a.lastOut || 0));
+    const hadFocus = document.activeElement && document.activeElement.classList.contains('visor-q');
+    const pos = hadFocus ? document.activeElement.selectionStart : null;
+    const scroll = visor.el.querySelector('.visor-grid') ? visor.el.querySelector('.visor-grid').scrollTop : 0;
+    const chip = (k, label) => h(`button.visor-f${visor.filter === k ? '.on' : ''}${k !== 'all' ? `.st-${k}` : ''}`, { onclick: () => { visor.filter = visor.filter === k ? 'all' : k; visorRender(); } }, label);
+    const q = h('input.visor-q', { value: visor.q, placeholder: 'Buscar sesión, carpeta o proyecto…', spellcheck: false, oninput: (e) => { visor.q = e.target.value; visorRender(true); } });
+    visor.el.replaceChildren(
+      h('div.visor-top',
+        h('div.visor-brand', h('span.visor-eye', '👁'), h('div', h('b', 'FRAP Visor'), h('span.muted', `${all.length} sesión(es) abiertas`))),
+        h('div.visor-filters',
+          chip('all', `Todas ${all.length}`),
+          chip('waiting', `● En espera ${count('waiting')}`),
+          chip('done', `✓ Terminadas ${count('done')}`),
+          chip('busy', `◌ Trabajando ${count('busy')}`),
+          chip('idle', `○ Inactivas ${count('idle')}`)),
+        q,
+        h('button.visor-close', { title: 'Cerrar el visor (Esc)', onclick: closeVisor }, '✕')),
+      list.length ? h('div.visor-grid', list.map(visorCard))
+        : h('div.visor-empty', all.length ? 'Ninguna sesión con este filtro.' : 'No hay sesiones abiertas. Abre una terminal o una IA desde el panel central.'));
+    const g = visor.el.querySelector('.visor-grid');
+    if (g) g.scrollTop = scroll;
+    if (hadFocus || focusQ) { q.focus(); if (pos != null) q.setSelectionRange(pos, pos); }
+  }
+  $('#btn-visor').onclick = openVisor;
   $('#btn-settings').onclick = openSettings;
   $('#btn-transfer').onclick = openTransfer;
   $('#btn-split').onclick = cycleSplit;
