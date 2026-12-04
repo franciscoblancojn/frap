@@ -28,6 +28,7 @@ const aveonline = require('./aveonline');
 const apiReq = require('./api');
 const team = require('./team');
 const aiconfig = require('./aiconfig');
+const gitaccounts = require('./gitaccounts');
 const todos = require('./todos');
 const messages = require('./messages');
 const captures = require('./captures');
@@ -893,9 +894,25 @@ async function waitForFile(p, ms) {
   return false;
 }
 
-async function createSession({ cwd, cols = 100, rows = 30, meta = {}, init = '', cmd, env } = {}) {
+/**
+ * Cuenta de git de una sesión de claude: la que manda la UI (`git: {account, from}`) o, si no manda ninguna (p. ej. el
+ * celular), la que resulta del estado guardado (carpeta → sección → Ajustes → Personal). Otras sesiones: ninguna.
+ */
+function sessionGit(meta, git) {
+  if (!meta || meta.kind !== 'claude') return { meta, env: {} };
+  let g;
+  if (git && typeof git === 'object' && git.account) g = { account: String(git.account), from: gitaccounts.FROM.includes(git.from) ? git.from : 'manual' };
+  else { let st = {}; try { st = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (_) { /* sin estado */ } g = gitaccounts.resolve(st, meta.projectId); }
+  const env = gitaccounts.envFor({ home: HOME, frapHome: FRAP_HOME }, g.account); // cuenta que ya no está: falla, no se usa la personal sin avisar
+  return { meta: { ...meta, git: { account: g.account, from: g.from } }, env };
+}
+
+async function createSession({ cwd, cols = 100, rows = 30, meta = {}, init = '', cmd, env, git } = {}) {
   const dir = safePath(cwd || HOME);
   if (!fs.statSync(dir).isDirectory()) throw new Error(`No es un directorio: ${dir}`);
+  const sg = sessionGit(meta, git);
+  meta = sg.meta;
+  env = { ...(env || {}), ...sg.env };
   const shell = process.env.SHELL || '/bin/bash';
   const command = Array.isArray(cmd) && cmd.length ? cmd : [shell];
   const sid = `s${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
@@ -2066,6 +2083,9 @@ const ops = {
   /** {file, cli, skill, roles, people: [{id, name, icon, role, descripcion}]} */
   'team.list': () => { team.ensureRoles(); return { file: team.TEAM_FILE, cli: team.CLI, skill: team.skillStatus(), ...team.load() }; },
   // Ajustes → 🤖 IA: opciones permitidas de claude/codex/opencode en sus archivos de configuración
+  'gitacc.list': () => gitaccounts.list({ home: HOME, frapHome: FRAP_HOME }),
+  'gitacc.save': (p) => gitaccounts.save({ home: HOME, frapHome: FRAP_HOME }, p || {}),
+  'gitacc.check': (p) => gitaccounts.check({ home: HOME, frapHome: FRAP_HOME }, p || {}),
   'ai.config': () => aiconfig.list(),
   'ai.setConfig': ({ tool, key, value }) => aiconfig.set(String(tool || ''), String(key || ''), value),
   'team.saveRole': ({ role }) => team.saveRole(role),

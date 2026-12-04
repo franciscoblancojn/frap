@@ -153,6 +153,7 @@
 - [ ] MCP servers: listar y editar (`.mcp.json`, `~/.claude.json`, `~/.codex/config.toml`)
 - [ ] Git: stage por líneas (hunks), resolver conflictos, generar el mensaje de commit con claude
 - [ ] Lanzar con worktrees: un agente por rama en paralelo
+- [x] Cuentas de git de claude: la cuenta sale de la carpeta, luego de la sección, luego de Ajustes → ✳ Claude → Git y si no, es la personal. Usa las llaves de `~/.ssh/config`, y el ⋮ de la sesión muestra cuál se usa. El módulo Git sigue con la personal.
 
 ## Ideas
 

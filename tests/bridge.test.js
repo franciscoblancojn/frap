@@ -460,6 +460,53 @@ test('ai.config / ai.setConfig: solo las opciones permitidas, sin tocar el resto
   fs.writeFileSync(claudeFile, JSON.stringify(before));
 });
 
+test('gitacc.*: cuentas de git de claude desde ~/.ssh/config; carpeta → sección → Ajustes → personal; solo en sesiones de claude', async () => {
+  const ga = require('../bridge/gitaccounts');
+  // parseo: solo alias simples; Match corta el bloque
+  const parsed = ga.parseSshConfig('Host a b*\n  HostName github.com\n  IdentityFile ~/.ssh/k\nMatch all\n  IdentityFile /x\n', '/h');
+  assert.deepEqual(parsed, [{ alias: 'a', hostname: 'github.com', identityFile: '/h/.ssh/k' }]);
+  // resolve
+  const st = { projects: [{ id: 'p1' }, { id: 'p2', gitAccount: 'cuenta-carpeta' }, { id: 'p3' }], sections: [{ id: 'all' }, { id: 's1', projects: ['p1', 'p2'], gitAccount: 'cuenta-sec' }, { id: 's2', projects: ['p1'], gitAccount: 'cuenta-sec2' }], ui: { section: 's2' }, settings: { claude: { gitAccount: 'cuenta-ajustes' } } };
+  assert.deepEqual(ga.resolve(st, 'p2'), { account: 'cuenta-carpeta', from: 'carpeta' });
+  assert.deepEqual(ga.resolve(st, 'p1'), { account: 'cuenta-sec2', from: 'seccion', section: 's2' }, 'la sección activa primero');
+  assert.deepEqual(ga.resolve(st, 'p3'), { account: 'cuenta-ajustes', from: 'ajustes' });
+  assert.deepEqual(ga.resolve({ ...st, modules: { off: ['left.sections'] } }, 'p1'), { account: 'cuenta-ajustes', from: 'ajustes' }, 'secciones apagadas');
+  assert.deepEqual(ga.resolve({}, 'p3'), { account: 'personal', from: 'personal' });
+
+  const sshDir = path.join(root, '.ssh');
+  fs.mkdirSync(sshDir, { recursive: true });
+  fs.writeFileSync(path.join(sshDir, 'id_agente'), 'llave-falsa', { mode: 0o600 });
+  fs.writeFileSync(path.join(sshDir, 'config'), "Host github-agente\n  HostName github.com\n  IdentityFile ~/.ssh/id_agente\nHost servidor\n  HostName 10.0.0.1\n  IdentityFile ~/.ssh/otra\nHost sin-llave\n  HostName gitlab.com\n");
+  let l = await client.call('gitacc.list');
+  assert.deepEqual(l.accounts.map((a) => a.id), ['personal', 'github-agente'], 'solo hosts de git con llave');
+  assert.equal(l.accounts[1].key, '~/.ssh/id_agente');
+  assert.equal(l.accounts[1].keyExists, true);
+  await client.call('gitacc.save', { id: 'github-agente', name: 'Agente', email: 'agente@ejemplo.com' });
+  await assert.rejects(client.call('gitacc.save', { id: 'github-agente', email: 'no es email' }), /Email inválido/);
+  await assert.rejects(client.call('gitacc.save', { id: 'servidor', name: 'x' }), /No hay una cuenta/);
+  await assert.rejects(client.call('gitacc.save', { id: 'personal', name: 'x' }), /global/);
+  l = await client.call('gitacc.list');
+  assert.equal(l.accounts[1].email, 'agente@ejemplo.com');
+  assert.equal((await client.call('gitacc.check', { id: 'github-agente' })).ok, false, 'el ssh falso no responde «Hi …!»');
+
+  // sesión de claude con la cuenta: entorno con su llave, https → ssh y autor; meta.git dice cuál y de dónde
+  const s = await client.call('session.create', { cwd: root, cmd: ['sh', '-c', 'echo "A=$FRAP_GIT_ACCOUNT|$GIT_AUTHOR_EMAIL|$GIT_SSH_COMMAND|$GIT_CONFIG_KEY_0=$GIT_CONFIG_VALUE_0|N=$GIT_CONFIG_COUNT"'], meta: { kind: 'claude' }, git: { account: 'github-agente', from: 'carpeta' } });
+  const out = await client.waitOutput(s.sid, /N=2/);
+  assert.match(out, /A=github-agente\|agente@ejemplo\.com\|ssh -o IdentitiesOnly=yes -o IdentityFile='[^']*id_agente'\|url\.git@github\.com:\.insteadOf=https:\/\/github\.com\/\|N=2/);
+  assert.deepEqual(s.meta.git, { account: 'github-agente', from: 'carpeta' });
+  // otras sesiones: nada; claude sin `git` y sin estado: personal
+  const sh = await client.call('session.create', { cwd: root, cmd: ['sh', '-c', 'echo "B=[$FRAP_GIT_ACCOUNT]"'], meta: { kind: 'shell' }, git: { account: 'github-agente' } });
+  assert.match(await client.waitOutput(sh.sid, /B=\[/), /B=\[\]/);
+  assert.equal(sh.meta.git, undefined);
+  const cl = await client.call('session.create', { cwd: root, cmd: ['sh', '-c', 'echo "C=[$FRAP_GIT_ACCOUNT]"'], meta: { kind: 'claude' } });
+  assert.match(await client.waitOutput(cl.sid, /C=\[/), /C=\[\]/);
+  assert.deepEqual(cl.meta.git, { account: 'personal', from: 'personal' });
+  // cuenta que ya no existe: no abre (no usa la personal sin avisar)
+  await assert.rejects(client.call('session.create', { cwd: root, cmd: ['true'], meta: { kind: 'claude' }, git: { account: 'borrada' } }), /No hay una cuenta/);
+  for (const x of [s, sh, cl]) await client.call('session.kill', { sid: x.sid }).catch(() => {});
+  fs.rmSync(sshDir, { recursive: true, force: true });
+});
+
 test('todos.*: pendientes en local/pendientes, orden por dependencias y prioridad, vinculados a la sesión (frap-todo add)', async () => {
   const { execFile } = require('child_process');
   const a = await client.call('todos.save', { todo: { title: 'Revisar logs', priority: 'media' } });

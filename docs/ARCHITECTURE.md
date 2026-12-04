@@ -285,6 +285,14 @@ navegador (file://src/index.html)                     máquina local
 - `GIT_ALLOWED` limita los subcomandos a los de uso diario. `config`, `submodule`, hooks, etc. se rechazan, igual que las opciones que permiten ejecutar comandos arbitrarios (`-c core.sshCommand=…`, `--upload-pack`, `--exec`, `-C`, `--git-dir`).
 - El status se lee con `git status --porcelain=v1 -b -z` (independiente del idioma). La vista se refresca cada 5 s mientras está visible y al volver el foco a la ventana.
 
+## Cuentas de git de claude
+
+- Solo para las sesiones de claude (`meta.kind === 'claude'`). El módulo Git de FRAP (`git.run`) sigue con la cuenta personal.
+- Las cuentas salen de `~/.ssh/config` (`bridge/gitaccounts.js`). «Personal» es la configuración global de siempre; las demás son cada `Host` sin comodines con `HostName` de GitHub, GitLab o Bitbucket y un `IdentityFile`. FRAP no crea llaves ni edita `~/.ssh/config`. El nombre y el email de los commits, y el usuario que respondió el servidor, se guardan en `FRAP_HOME/git-accounts.json`.
+- Orden para elegir la cuenta: la de la carpeta (`project.gitAccount`). Si no tiene, la de su sección (`section.gitAccount`; primero la sección activa y luego las demás en orden). Si tampoco, la de Ajustes (`settings.claude.gitAccount`). Si no hay ninguna, la personal. La UI calcula la cuenta y la manda en `session.create` como `git: {account, from}`. Si no la manda (por ejemplo, desde el celular), el bridge la calcula con `state.json`.
+- Entorno de la sesión: `GIT_SSH_COMMAND` con la llave de la cuenta (`IdentitiesOnly`); `url.git@<host>:.insteadOf https://<host>/` y el credential helper vaciado para ese host (con `GIT_CONFIG_COUNT`), para que no se use el token guardado de la personal; y `GIT_AUTHOR_*`/`GIT_COMMITTER_*` si la cuenta tiene nombre y email. Queda en `meta.git`. Si la cuenta ya no existe, la sesión no se abre, en vez de usar la personal sin avisar.
+- UI: el ⋮ de una sesión de claude tiene la sección «Git» (cuentas y cuál está en uso). El selector aparece en Ajustes → ✳ Claude → Git, en Editar carpeta y en Editar sección.
+
 ## Alertas (antes «Temporizador»)
 
 - Pestaña «Alertas» (`right.timers`; por compatibilidad, las claves siguen siendo `timers`). Cuatro tipos: **cada** cierto tiempo (`repeat`), **una vez dentro de** un rato (`once`), **una vez a una fecha y hora** (`at`: `date` + `time`) y **todos los días a una hora** (`daily`: `time` y `days` [0-6], vacío = todos). `timerNext` calcula el próximo disparo; las diarias se reprograman al siguiente día permitido. Una hora que ya pasó no se enciende.
@@ -345,7 +353,10 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 |---|---|---|
 | `hello` | — | `{version, home, fsRoot, shell, platform, hostname, tools:{claude,codex,opencode}}` |
 | `sessions.list` | — | `[{sid, pid, meta, created, lastOutput, alive, exitCode}]` (sin las que se están cerrando). `meta.agent = {tool: 'claude', session}`: la conversación de claude que corre en esa terminal, leída cada 15 s de `~/.claude/sessions/<pid>.json`; al reabrir terminales se retoma con `claude --resume <session>` |
-| `session.create` | `{cwd, cols, rows, meta, init?, cmd?}` | info de la sesión |
+| `session.create` | `{cwd, cols, rows, meta, init?, cmd?, git?}` | info de la sesión (`git: {account, from}` solo en claude: ver Cuentas de git) |
+| `gitacc.list` | — | `{accounts: [{id, label, personal, host, key, keyExists, login, name, email}], sshConfig}` |
+| `gitacc.save` | `{id, name, email}` | nombre y email de los commits de una cuenta (no la personal) |
+| `gitacc.check` | `{id}` | `ssh -T` con la llave: `{ok, login}` o `{ok: false, error}` |
 | `session.attach` | `{sid}` | info + `buffer` (scrollback) |
 | `session.input` | `{sid, data}` | — |
 | `session.clear` | `{sid}` | `true` (vacía el historial del bridge y el de `frap_pty.py`: botón limpiar de shell/ssh) |

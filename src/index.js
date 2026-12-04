@@ -439,7 +439,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder', 'gitacc.list', 'gitacc.save', 'gitacc.check'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -825,6 +825,7 @@
         cols: 120, rows: 32,
         init: opts.init != null ? opts.init : buildLaunch(kind, p),
         meta: { projectId: p.id, kind, title: opts.title || (n > 1 ? `${kind} ${n}` : kind), ...(opts.named && opts.title ? { named: true } : {}), ...(opts.person ? { person: opts.person } : {}), ...(opts.icon ? { icon: String(opts.icon).slice(0, 8) } : {}) },
+        ...(kind === 'claude' ? { git: gitResolve(p) } : {}),
       });
       ensureTerm(info);
       activate(info.sid);
@@ -1127,6 +1128,7 @@
     const url = h('input.mono', { value: p.url || '', placeholder: 'https://mi-sitio.com o localhost:3000 (opcional)' });
     const info = h('input', { type: 'checkbox' });
     info.checked = p.showInfo !== false;
+    const gitSel = gitAccountSelect(p.gitAccount || '', 'Heredar (sección → Ajustes → personal)');
     const secChecks = state.sections.filter((s) => s.id !== 'all').map((s) => {
       const cb = h('input', { type: 'checkbox' });
       cb.checked = s.projects.includes(p.id);
@@ -1141,6 +1143,7 @@
       p.desc = desc.value.trim();
       p.url = u;
       p.showInfo = info.checked;
+      if (gitSel.value) p.gitAccount = gitSel.value; else delete p.gitAccount;
       for (const { s, cb } of secChecks) s.projects = cb.checked ? [...new Set([...s.projects, p.id])] : s.projects.filter((id) => id !== p.id);
       save();
       modalClose(true);
@@ -1155,6 +1158,7 @@
         h('div.field', h('label', 'URL (botón 🌐: la abre en otra pestaña)'), url),
         h('label.muted', info, ' Mostrar el ojo 👁 con el nombre y la descripción al pasar el mouse'),
         secChecks.length ? h('div.field', h('label', 'Secciones'), h('div.sec-projs', secChecks.map((x) => x.el))) : null,
+        h('div.field', h('label', 'Cuenta de git de claude'), gitSel, h('span.muted', { style: 'font-size:11px' }, 'Solo para las sesiones de claude de esta carpeta. Si no eliges una, usa la de su sección, luego la de Ajustes y si no, la personal.')),
       ],
       foot: [h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar')],
     });
@@ -1474,6 +1478,7 @@
       h('option', { value: 'icon' }, 'Solo ícono'),
       h('option', { value: 'title' }, 'Solo título'));
     display.value = src.display || 'both';
+    const gitSel = isAll ? null : gitAccountSelect(src.gitAccount || '', 'Heredar (Ajustes → personal)');
     const checks = isAll ? [] : state.projects.map((p) => {
       const cb = h('input', { type: 'checkbox', value: p.id });
       cb.checked = (src.projects || []).includes(p.id);
@@ -1485,6 +1490,7 @@
       if (display.value !== 'title' && !icon) { toast('Elige un ícono o usa "Solo título"', 'err'); return; }
       const data = { icon, title: t, desc: desc.value.trim(), display: display.value };
       if (!isAll) data.projects = checks.map((l) => l.querySelector('input')).filter((cb) => cb.checked).map((cb) => cb.value);
+      if (gitSel) data.gitAccount = gitSel.value || undefined;
       if (isNew) { s = { id: uid(), ...data }; state.sections.push(s); state.ui.section = s.id; } else Object.assign(s, data);
       save();
       modalClose(true);
@@ -1501,6 +1507,7 @@
         isAll ? h('p.muted', { style: 'margin:0' }, '"Todas" muestra siempre todas las carpetas y no se puede eliminar.')
           : h('div.field', h('label', 'Carpetas de esta sección (también puedes arrastrar una carpeta sobre la sección)'),
             checks.length ? h('div.sec-projs', checks) : h('span.muted', 'Aún no hay carpetas.')),
+        gitSel ? h('div.field', h('label', 'Cuenta de git de claude'), gitSel, h('span.muted', { style: 'font-size:11px' }, 'Para las sesiones de claude de las carpetas de esta sección que no tengan una propia.')) : null,
       ],
       foot: [
         !isNew && !isAll ? h('button.danger', { onclick: () => { modalClose(true); deleteSection(s); } }, 'Eliminar') : null,
@@ -1925,6 +1932,79 @@
     chip.replaceChildren(tool ? h('button.term-ai-btn', { title: `Opciones de ${AI_NAMES[tool]}: modelo, compactar, skills, comandos…`, onmousedown: (e) => e.preventDefault(), onclick: (e) => aiMenu(e, t) }, '⋮') : null, h('button.term-name-btn', { title: `${termLiveHint(t)}${name}\nClic: renombrar o cambiar el ícono`, onmousedown: (e) => e.preventDefault(), onclick: () => renameTerm(t.sid) },
       ic ? iconNode(ic, 'span.term-name-ico') : null, h('span.term-name-txt', name)));
   }
+  // ---------- Cuentas de git de claude (Ajustes → ✳ Claude → Git, carpeta, sección, ⋮ → Git) ----------
+  // Las cuentas las lista el bridge (bridge/gitaccounts.js): «Personal» + los Host de ~/.ssh/config con llave para
+  // GitHub/GitLab/Bitbucket. Solo afecta a las sesiones de claude; el módulo Git de FRAP sigue con la personal.
+  let gitAccts = null; // [{id, label, personal, host, key, keyExists, login, name, email}]
+  async function loadGitAccounts(force) {
+    if (gitAccts && !force) return gitAccts;
+    if (!Bridge.ready) return gitAccts || [];
+    try { gitAccts = (await Bridge.call('gitacc.list')).accounts; } catch (_) { gitAccts = gitAccts || []; }
+    return gitAccts;
+  }
+  const gitAcctLabel = (id) => {
+    if (!id || id === 'personal') return 'Personal';
+    const a = (gitAccts || []).find((x) => x.id === id);
+    return a ? (a.login && a.login !== a.id ? `${a.login} (${a.id})` : a.id) : `${id} (no está en ~/.ssh/config)`;
+  };
+  const GIT_FROM = { carpeta: 'de la carpeta', seccion: 'de la sección', ajustes: 'de Ajustes', personal: 'por defecto', manual: 'elegida a mano' };
+  /** Cuenta para claude en el proyecto p: carpeta → sección (la activa primero) → Ajustes → Personal. Igual que gitaccounts.resolve. */
+  function gitResolve(p) {
+    if (p && p.gitAccount) return { account: p.gitAccount, from: 'carpeta' };
+    if (p && modOn('left.sections')) {
+      const secs = state.sections.filter((x) => x.id !== 'all' && (x.projects || []).includes(p.id) && x.gitAccount);
+      const sec = secs.find((x) => x.id === state.ui.section) || secs[0];
+      if (sec) return { account: sec.gitAccount, from: 'seccion', section: sec.id };
+    }
+    const def = (state.settings.claude || {}).gitAccount;
+    if (def) return { account: def, from: 'ajustes' };
+    return { account: 'personal', from: 'personal' };
+  }
+  /** Selector de cuenta: '' = heredar (texto `inherit`); en Ajustes, '' = Personal. */
+  function gitAccountSelect(value, inherit) {
+    const sel = h('select');
+    const fill = () => {
+      const opts = [h('option', { value: '' }, inherit || 'Personal (la de git config --global)')];
+      for (const a of gitAccts || []) if (!a.personal) opts.push(h('option', { value: a.id }, `${a.login ? `${a.login} · ` : ''}${a.id}${a.keyExists ? '' : ' (falta la llave)'}`));
+      if (inherit) opts.splice(1, 0, h('option', { value: 'personal' }, 'Personal'));
+      if (value && !(gitAccts || []).some((a) => a.id === value)) opts.push(h('option', { value }, `${value} (no está en ~/.ssh/config)`));
+      sel.replaceChildren(...opts);
+      sel.value = value || '';
+    };
+    fill();
+    if (!gitAccts) loadGitAccounts().then(() => { value = sel.value || value; fill(); });
+    return sel;
+  }
+  /** Cuentas de git: nombre y email de los commits de cada una y probar la llave (ssh -T). */
+  async function openGitAccounts(back) {
+    if (!Bridge.ready) { toast('Conecta el bridge', 'err'); return; }
+    let info;
+    try { info = await Bridge.call('gitacc.list'); gitAccts = info.accounts; } catch (e) { toast(e.message, 'err'); return; }
+    const rows = info.accounts.map((a) => {
+      if (a.personal) {
+        return h('div.git-acct', h('div.git-acct-head', h('b', '👤 Personal'), h('span.muted', 'git config --global · llaves y credenciales por defecto')),
+          h('div.muted', `${a.name || '(sin user.name)'} <${a.email || 'sin user.email'}>`));
+      }
+      const name = h('input', { value: a.name, placeholder: 'Nombre para los commits' });
+      const email = h('input', { value: a.email, placeholder: 'email@ejemplo.com' });
+      const status = h('span.muted', a.login ? `responde como ${a.login}` : 'sin probar');
+      return h('div.git-acct',
+        h('div.git-acct-head', h('b', `🔑 ${a.login || a.id}`), h('span.muted.mono', `${a.id} · ${a.host} · ${a.key}${a.keyExists ? '' : ' (no existe)'}`)),
+        h('div.field-row', h('div.field.grow', h('label', 'Nombre (commits)'), name), h('div.field.grow', h('label', 'Email (commits)'), email)),
+        h('div.field-row', { style: 'align-items:center' }, status, h('span.grow'),
+          h('button', { onclick: async () => { status.textContent = 'probando…'; try { const r = await Bridge.call('gitacc.check', { id: a.id }); status.textContent = r.ok ? `✓ responde como ${r.login}` : `✗ ${r.error}`; } catch (e) { status.textContent = `✗ ${e.message}`; } } }, '🔌 Probar'),
+          h('button.primary', { onclick: async () => { try { await Bridge.call('gitacc.save', { id: a.id, name: name.value, email: email.value }); toast(`${a.id}: guardado. Lo toman las sesiones de claude que abras desde ahora`, 'ok'); loadGitAccounts(true); } catch (e) { toast(e.message, 'err'); } } }, 'Guardar')));
+    });
+    openModal({
+      title: '🔀 Cuentas de git de claude',
+      body: [
+        h('p.muted', { style: 'margin:0' }, `Salen de ${info.sshConfig}: cada Host con HostName de GitHub, GitLab o Bitbucket y su IdentityFile. Para agregar una cuenta, crea su llave y su Host ahí (FRAP no los edita). Solo las usan las sesiones de claude; el módulo Git sigue con la personal.`),
+        ...rows,
+      ],
+      foot: [back ? h('button', { onclick: () => { modalClose(true); back(); } }, '← Volver') : null, h('span.grow'), h('button', { onclick: () => { modalClose(true); openGitAccounts(back); } }, '↻ Recargar'), h('button.primary', { onclick: () => modalClose(true) }, 'Listo')],
+    });
+  }
+
   // ---------- ⋮ menú de la IA (arriba a la izquierda de una sesión de claude/codex/opencode) ----------
   const AI_NAMES = { claude: 'Claude', codex: 'Codex', opencode: 'opencode' };
   /** IA de la terminal (claude/codex/opencode) o null (shell, ssh, acciones…). */
@@ -2093,12 +2173,26 @@
       t.info.saved ? null : { ico: '📥', label: 'Guardar la sesión', hint: 'sessions.json de la carpeta', action: () => termSaveSession(t) },
       { ico: '⏹️', label: 'Interrumpir', hint: 'Esc', action: () => { Bridge.send('session.input', { sid: t.sid, data: '\x1b' }); t.term.focus(); } },
     ].filter(Boolean);
+    let gitSec = null;
+    if (tool === 'claude') {
+      await loadGitAccounts(true);
+      const used = m.git || null; // sesiones de antes de este cambio: sin dato
+      const next = gitResolve(project(m.projectId));
+      const usedId = used ? used.account : null;
+      const rowsG = (gitAccts || []).map((a) => h(`div.ai-item.ai-git${a.id === usedId ? '.on' : ''}`, { title: a.personal ? 'git config --global y las llaves/credenciales por defecto' : `${a.host} · ${a.key}${a.name || a.email ? `\nCommits: ${a.name} <${a.email}>` : ''}` },
+        h('span.ai-ico', a.id === usedId ? '✓' : a.personal ? '👤' : '🔑'), h('span.ai-lbl', a.personal ? 'Personal' : a.login || a.id),
+        h('span.ai-cmd', a.id === usedId ? `en uso · ${GIT_FROM[used.from] || used.from}` : a.personal ? '' : a.id)));
+      if (usedId && !(gitAccts || []).some((a) => a.id === usedId)) rowsG.push(h('div.ai-item.ai-git.on', h('span.ai-ico', '✓'), h('span.ai-lbl', usedId), h('span.ai-cmd', 'en uso · ya no está en ~/.ssh/config')));
+      const note = !used ? 'Sesión abierta antes de elegir cuentas: usa la personal. Reiníciala para tomar la configurada.'
+        : next.account !== used.account ? `Las sesiones nuevas aquí usarán ${gitAcctLabel(next.account)} (${GIT_FROM[next.from]}). Esta sigue con la suya hasta reiniciarla.` : '';
+      gitSec = sec('🔀', 'Git', [...rowsG, note ? h('div.ai-empty', note) : null, item({ ico: '⚙️', label: 'Cuentas y orden de elección…', hint: 'carpeta → sección → Ajustes → personal', action: () => openGitAccounts() })].filter(Boolean));
+    }
     const logo = ICONS[tool] ? h('img.ai-logo', { src: ICONS[tool], alt: tool }) : null;
     const menu = h('div.popmenu.ai-menu', { dataset: { sid: t.sid }, oncontextmenu: (e) => e.preventDefault() },
       h('div.ai-head', logo, h('div.ai-head-txt', h('b', AI_NAMES[tool]), h('span.muted', `${termTitle(t)} · ${tilde(m.cwd || '')}`))),
       h('div.ai-body',
         h('div.ai-col', modelSec, sec('💬', 'Conversación', def.conv.map(item)), sec('📊', 'Información', def.info.map(item))),
-        h('div.ai-col', skillSec, sec('🛠️', 'Herramientas', def.tools.map(item)), sec('📌', 'Sesión de FRAP', frap.map(item)))),
+        h('div.ai-col', skillSec, sec('🛠️', 'Herramientas', def.tools.map(item)), gitSec, sec('📌', 'Sesión de FRAP', frap.map(item)))),
       h('div.ai-foot.muted', 'Los comandos se escriben en la terminal de la IA y se envían. Las skills quedan escritas para que completes el pedido.'));
     document.body.append(menu);
     const r = btn.getBoundingClientRect();
@@ -10835,6 +10929,7 @@
     mobAlerts.checked = mob.alerts !== false;
     const mobFull = h('input', { type: 'checkbox' });
     mobFull.checked = !!mob.fullscreen;
+    const claudeGit = gitAccountSelect((s.claude || {}).gitAccount || '');
     const launchers = AGENT_TOOLS.map((k) => {
       const l = s.launchers[k];
       return { k, cmd: h('input.mono', { value: l.cmd }), add: h('input.mono', { value: l.addDir, placeholder: '(sin soporte)' }) };
@@ -10845,6 +10940,7 @@
       s.confirmCtrlC = confirmC.checked;
       s.editor = editor.value.trim() || 'frap';
       s.extEditor = extEditor.value.trim() || 'code';
+      s.claude = { ...(s.claude || {}), gitAccount: claudeGit.value || '' };
       for (const l of launchers) s.launchers[l.k] = { cmd: l.cmd.value.trim() || l.k, addDir: l.add.value.trim() };
       for (const t of terms.values()) { t.term.options.fontSize = s.fontSize; fitTerm(t); }
       for (const p of viewPanes.values()) if (p && p.kind === 'code') for (const G of p.groups) if (G.cm) { G.cm.getWrapperElement().style.fontSize = `${s.fontSize}px`; G.cm.refresh(); }
@@ -10875,6 +10971,10 @@
         h('div.field-row', { style: 'align-items:center' },
           h('span.muted.grow', 'Opciones de claude, codex y opencode (p. ej. que no resuman la conversación mientras están inactivas). Se guardan en el archivo de configuración de cada una.'),
           h('button', { onclick: () => { modalClose(true); openAiConfig(); } }, '🤖 Configurar las IA…')),
+        h('h4', { style: 'margin:8px 0 0' }, '✳ Claude'),
+        h('div.field', h('label', 'Git: cuenta por defecto de las sesiones de claude'), h('div.field-row', { style: 'align-items:center' }, h('div.grow', claudeGit),
+          h('button', { onclick: () => { modalClose(true); openGitAccounts(openSettings); } }, '🔀 Cuentas de git…')),
+          h('span.muted', { style: 'font-size:11px' }, 'Se usa la de la carpeta; si no tiene, la de su sección; si tampoco, esta; y si aquí no hay, la personal. Solo afecta a claude: el módulo Git sigue con la personal. Lo toman las sesiones que abras o reinicies.')),
         h('label.settings-opt', confirmC, h('span', h('b', 'Confirmar Ctrl+C en las sesiones de IA'), h('span.muted', ' — en claude, Ctrl+C dos veces cierra la sesión: antes de mandarlo, FRAP pregunta (o puedes interrumpir con Esc). Con texto seleccionado, Ctrl+C copia.'))),
         h('h4', { style: 'margin:8px 0 0' }, '📱 Móvil'),
         h('label.settings-opt', keepAwake, h('span', h('b', 'Mantener la pantalla encendida'), h('span.muted', ' — con FRAP abierto desde el QR (pestaña Remoto), el teléfono no se suspende, para no cortar un mensaje o un dictado a mitad. También se cambia desde el ⚙ del teléfono. Seguro en modo túnel; en modo Wi-Fi depende del teléfono.'))),

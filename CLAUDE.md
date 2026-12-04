@@ -63,6 +63,7 @@ bridge/messages.js     módulo "Mensajes" (pestaña del panel derecho): local/me
 bridge/frap-msg.js     CLI para agentes (skill frap-mensajes): add / pr / list / show / edit / enviado
 bridge/remote.js       módulo «Remoto» (celular por QR): puerta aparte (Wi-Fi local o túnel), clave por encendido, dispositivos (sacar/bloquear), apagado sin uso, lista blanca de acciones
 bridge/remote-page.html  la página móvil que sirve esa puerta (sesiones, chat de la IA con permisos y segundo plano, Mensajes); sin innerHTML
+bridge/gitaccounts.js  cuentas de git de las sesiones de claude: Host de ~/.ssh/config, nombre/email en FRAP_HOME/git-accounts.json, carpeta → sección → Ajustes → personal, entorno (llave, https→ssh, autor)
 bridge/aiconfig.js     Ajustes → 🤖 IA: lee y escribe SOLO las opciones de su lista (OPTIONS) en ~/.claude/settings.json, ~/.codex/config.toml y ~/.config/opencode/opencode.json(c), sin tocar el resto
 bridge/sessfile.js     sessions.json de cada carpeta: conversación de IA de cada terminal (claude/codex/opencode: id + nombre) para reabrirla; fuera de git con .git/info/exclude
 bridge/drops.js        archivos arrastrados a una terminal: buscar su ruta (nombre + tamaño + fecha) en las raíces o guardar una copia en FRAP_HOME/arrastrados

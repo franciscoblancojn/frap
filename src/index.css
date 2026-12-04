@@ -1820,3 +1820,10 @@ div.vc-tail { font-family: var(--sans); font-size: 11.5px; }
 .vd-wait { flex: none; font-size: 10.5px; font-weight: 700; color: var(--warn); }
 .vd-n { flex: none; min-width: 20px; text-align: center; font-size: 10.5px; padding: 0 6px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); color: var(--fg-2); }
 .vd-check { flex: none; color: var(--accent); font-weight: 700; }
+
+/* Cuentas de git de claude (⋮ → Git y Ajustes → Cuentas de git) */
+.popmenu div.ai-item.ai-git { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 6px; min-width: 0; font-size: 12.5px; cursor: default; }
+.ai-item.ai-git.on .ai-lbl { color: var(--accent); font-weight: 600; }
+.git-acct { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.git-acct-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.git-acct-head .mono { font-size: 11px; }
