@@ -6201,7 +6201,13 @@
     m.style.top = `${Math.max(4, Math.min(ev.clientY, innerHeight - r.height - 4))}px`;
     popMenuEl = m;
   }
-  document.addEventListener('mousedown', (e) => { if (popMenuEl && !popMenuEl.contains(e.target)) closePopMenu(); }, true);
+  document.addEventListener('mousedown', (e) => {
+    if (!popMenuEl || popMenuEl.contains(e.target)) return;
+    // el botón que abrió el menú (data-pop-owner) lo cierra él mismo con su clic
+    const own = popMenuEl.dataset.owner;
+    if (own && e.target.closest && e.target.closest(`[data-pop-owner="${own}"]`)) return;
+    closePopMenu();
+  }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && popMenuEl) { closePopMenu(); e.stopPropagation(); } }, true);
   window.addEventListener('blur', closePopMenu);
 
@@ -13171,7 +13177,7 @@
   // ======================================================================
   // Estado de cada una (terminada · en espera · trabajando · inactiva · cerrada), modelo (claude), lo último que se ve en
   // la terminal, sus procesos y conexiones. Clic en una tarjeta: va a esa sesión. Se refresca solo mientras está abierto.
-  const visor = { el: null, timer: null, procs: {}, models: new Map(), filter: 'all', q: '' };
+  const visor = { el: null, timer: null, procs: {}, models: new Map(), filter: 'all', q: '', person: '', section: '' }; // person/section: '' todas · id · '-' sin asignar / sin sección
   const VISOR_STATES = {
     waiting: { label: 'En espera', ico: '●', order: 0 },
     done: { label: 'Terminada', ico: '✓', order: 1 },
@@ -13229,6 +13235,7 @@
     document.addEventListener('keydown', visorKey, true);
     visorRender();
     visorPoll();
+    if (!teamInfo && Bridge.ready && teamOn()) loadTeam().then(visorRender).catch(() => {});
   }
   function closeVisor() {
     clearTimeout(visor.timer);
@@ -13242,9 +13249,73 @@
       e.preventDefault(); e.stopPropagation(); closeVisor();
     }
   }
+  /** Menú desplegable del visor bajo `btn`: grupos con encabezado (ícono + título) y opciones con ícono, nombre, detalle y contadores. */
+  function visorDrop(ev, owner, title, groups, cur, onPick) {
+    ev.stopPropagation();
+    if (popMenuEl && popMenuEl.dataset.owner === owner) { closePopMenu(); return; }
+    closePopMenu();
+    const btn = ev.currentTarget;
+    const opt = (it) => h(`button.vd-item${it.value === cur ? '.on' : ''}`, { onclick: () => { closePopMenu(); onPick(it.value); } },
+      h('span.vd-ico', it.ico), h('span.vd-txt', h('span.vd-name', it.name), it.sub ? h('span.vd-sub', it.sub) : null),
+      it.wait ? h('span.vd-wait', { title: 'En espera de tu respuesta' }, `● ${it.wait}`) : null,
+      it.n != null ? h('span.vd-n', String(it.n)) : null,
+      it.value === cur ? h('span.vd-check', '✓') : null);
+    const menu = h('div.popmenu.visor-pop', { dataset: { owner }, oncontextmenu: (e) => e.preventDefault() },
+      h('div.vd-title', title),
+      ...groups.filter((g) => g.items.length).map((g) => h('div.vd-group', g.head ? h('div.vd-head', h('span', g.head[0]), h('span', g.head[1]), h('span.vd-head-n', String(g.items.length))) : null, ...g.items.map(opt))));
+    document.body.append(menu);
+    const r = btn.getBoundingClientRect();
+    const mr = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(4, Math.min(r.left, innerWidth - mr.width - 4))}px`;
+    menu.style.top = `${Math.max(4, Math.min(r.bottom + 6, innerHeight - mr.height - 4))}px`;
+    popMenuEl = menu;
+  }
+  function visorPersonMenu(ev, all, people, personOf) {
+    const nOf = (id) => all.filter((t) => personOf(t) === id).length;
+    const wOf = (id) => all.filter((t) => personOf(t) === id && visorState(t) === 'waiting').length;
+    const roles = [...new Set([...((teamInfo && teamInfo.roles) || []), ...people.map((x) => x.role)])];
+    const none = all.filter((t) => !personOf(t)).length;
+    const groups = [{ items: [{ value: '', ico: '👥', name: 'Todas las personas', n: all.length, wait: all.filter((t) => visorState(t) === 'waiting').length }] }];
+    for (const r of roles) {
+      const of = people.filter((x) => x.role === r);
+      groups.push({ head: [roleIconOf(r), r], items: of.map((x) => ({ value: x.id, ico: teamAvatar(x, '.sm'), name: `${x.name}${x.yo ? ' (yo)' : ''}`, sub: x.descripcion ? x.descripcion.split('\n')[0].slice(0, 50) : '', n: nOf(x.id), wait: wOf(x.id) })) });
+    }
+    if (none) groups.push({ head: ['○', 'Sin asignar'], items: [{ value: '-', ico: '○', name: 'Sesiones sin persona', n: none, wait: all.filter((t) => !personOf(t) && visorState(t) === 'waiting').length }] });
+    visorDrop(ev, 'visor-person', 'Filtrar por persona', groups, visor.person, (v) => { visor.person = v; visorRender(); });
+  }
+  function visorSectionMenu(ev, all, secs) {
+    const nOf = (sec) => all.filter((t) => visorSections(t).includes(sec)).length;
+    const wOf = (sec) => all.filter((t) => visorSections(t).includes(sec) && visorState(t) === 'waiting').length;
+    const none = all.filter((t) => !visorSections(t).length);
+    const groups = [
+      { items: [{ value: '', ico: '🗂️', name: 'Todas las secciones', n: all.length, wait: all.filter((t) => visorState(t) === 'waiting').length }] },
+      { head: ['📁', 'Secciones de carpetas'], items: secs.map((x) => ({ value: x.id, ico: x.icon ? iconNode(x.icon, 'span.vc-sec-ico') : '📁', name: x.title, sub: `${(x.projects || []).length} carpeta(s)${x.id === state.ui.section ? ' · la abierta' : ''}`, n: nOf(x), wait: wOf(x) })) },
+      none.length ? { head: ['○', 'Sin sección'], items: [{ value: '-', ico: '○', name: 'Carpetas sin sección', n: none.length, wait: none.filter((t) => visorState(t) === 'waiting').length }] } : { items: [] },
+    ];
+    visorDrop(ev, 'visor-section', 'Filtrar por sección', groups, visor.section, (v) => { visor.section = v; visorRender(); });
+  }
+  /** Secciones de carpetas (sin «Todas») donde está el proyecto de la sesión. */
+  function visorSections(t) {
+    const pid = (t.info.meta || {}).projectId;
+    if (!pid || !modOn('left.sections')) return [];
+    return state.sections.filter((s) => s.id !== 'all' && (s.projects || []).includes(pid));
+  }
   function visorGo(t) {
     closeVisor();
+    // si su carpeta no está en la sección abierta, se pasa a la sección donde está (o a «Todas»)
+    const pid = (t.info.meta || {}).projectId;
+    if (pid && modOn('left.sections') && !sectionProjects(activeSection()).some((p) => p.id === pid)) {
+      const sec = visorSections(t)[0];
+      state.ui.section = sec ? sec.id : 'all';
+    }
     activate(t.sid);
+  }
+  /** Chip de una sección como se ve en la barra de secciones: solo ícono, solo nombre o ambos. */
+  function visorSecChip(sec) {
+    const showIcon = sec.display !== 'title' && sec.icon;
+    const showTitle = sec.display !== 'icon' || !sec.icon;
+    return h(`span.vc-chip.sec${sec.id === state.ui.section ? '.cur' : ''}`, { title: `Sección «${sec.title}»${sec.id === state.ui.section ? ' (la abierta)' : ''}` },
+      showIcon ? iconNode(sec.icon, 'span.vc-sec-ico') : null, showTitle ? h('span', sec.title) : null);
   }
   function visorCard(t) {
     const st = visorState(t);
@@ -13276,6 +13347,7 @@
           h('span.muted', [p ? p.name : 'Sin proyecto', tilde(m.cwd || '')].filter(Boolean).join(' · '))),
         h(`span.vc-tag.st-${st}`, { title: st === 'done' && t.info.notice ? `Terminó ${fmtAgo(t.info.notice.at)}` : st === 'waiting' && t.info.notice ? t.info.notice.msg || 'Espera tu respuesta' : '' }, `${S.ico} ${S.label}`)),
       h('div.vc-chips',
+        ...visorSections(t).map(visorSecChip),
         h('span.vc-chip', kindIcon(tool || kind), ` ${tool ? AI_NAMES[tool] : kind}`),
         model ? h('span.vc-chip.model', { title: 'Modelo en uso' }, `🧠 ${model}`) : null,
         person ? h('span.vc-chip', { style: `color:${teamColor(person)}` }, teamAvatar(person, '.sm'), ` ${person.name.split(' ')[0]}`) : null,
@@ -13299,13 +13371,37 @@
     const all = [...terms.values()].filter((t) => termKind(t) !== 'action');
     const count = (k) => all.filter((t) => visorState(t) === k).length;
     const words = visor.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const hay = (t) => { const m = t.info.meta || {}; const p = m.projectId ? project(m.projectId) : null; return `${termTitle(t)} ${p ? p.name : ''} ${m.cwd || ''} ${termKind(t)}`.toLowerCase(); };
-    const list = all.filter((t) => (visor.filter === 'all' || visorState(t) === visor.filter) && words.every((w) => hay(t).includes(w)))
+    const hay = (t) => { const m = t.info.meta || {}; const p = m.projectId ? project(m.projectId) : null; return `${termTitle(t)} ${p ? p.name : ''} ${m.cwd || ''} ${termKind(t)} ${visorSections(t).map((x) => x.title).join(' ')}`.toLowerCase(); };
+    const personOf = (t) => (teamOn() ? (t.info.meta || {}).person || '' : '');
+    const byPerson = (t) => !visor.person || (visor.person === '-' ? !personOf(t) : personOf(t) === visor.person);
+    const bySection = (t) => !visor.section || (visor.section === '-' ? !visorSections(t).length : visorSections(t).some((x) => x.id === visor.section));
+    const list = all.filter((t) => (visor.filter === 'all' || visorState(t) === visor.filter) && byPerson(t) && bySection(t) && words.every((w) => hay(t).includes(w)))
       .sort((a, b) => VISOR_STATES[visorState(a)].order - VISOR_STATES[visorState(b)].order || (b.lastOut || 0) - (a.lastOut || 0));
     const hadFocus = document.activeElement && document.activeElement.classList.contains('visor-q');
     const pos = hadFocus ? document.activeElement.selectionStart : null;
     const scroll = visor.el.querySelector('.visor-grid') ? visor.el.querySelector('.visor-grid').scrollTop : 0;
     const chip = (k, label) => h(`button.visor-f${visor.filter === k ? '.on' : ''}${k !== 'all' ? `.st-${k}` : ''}`, { onclick: () => { visor.filter = visor.filter === k ? 'all' : k; visorRender(); } }, label);
+    // filtros por persona (agrupadas por rol, como al asignar una sesión) y por sección de carpetas: menús desplegables
+    let personBtn = null;
+    if (teamOn()) {
+      const people = ((teamInfo && teamInfo.people) || []).filter((x) => all.some((t) => personOf(t) === x.id));
+      if (visor.person && visor.person !== '-' && !people.some((x) => x.id === visor.person)) visor.person = '';
+      if (people.length) {
+        const cur = people.find((x) => x.id === visor.person);
+        personBtn = h(`button.visor-dd${visor.person ? '.on' : ''}`, { dataset: { popOwner: 'visor-person' }, title: 'Ver solo las sesiones de una persona', onclick: (e) => visorPersonMenu(e, all, people, personOf) },
+          cur ? teamAvatar(cur, '.sm') : h('span', visor.person === '-' ? '○' : '👥'),
+          h('span', cur ? cur.name : visor.person === '-' ? 'Sin asignar' : 'Personas'), h('span.visor-dd-caret', '▾'));
+      }
+    }
+    let sectionBtn = null;
+    const secs = modOn('left.sections') ? state.sections.filter((x) => x.id !== 'all' && all.some((t) => visorSections(t).includes(x))) : [];
+    if (visor.section && visor.section !== '-' && !secs.some((x) => x.id === visor.section)) visor.section = '';
+    if (secs.length) {
+      const cur = secs.find((x) => x.id === visor.section);
+      sectionBtn = h(`button.visor-dd${visor.section ? '.on' : ''}`, { dataset: { popOwner: 'visor-section' }, title: 'Ver solo las sesiones de una sección de carpetas', onclick: (e) => visorSectionMenu(e, all, secs) },
+        cur ? [cur.icon ? iconNode(cur.icon, 'span.vc-sec-ico') : null, h('span', cur.title)] : [h('span', visor.section === '-' ? '○' : '🗂️'), h('span', visor.section === '-' ? 'Sin sección' : 'Secciones')],
+        h('span.visor-dd-caret', '▾'));
+    }
     const q = h('input.visor-q', { value: visor.q, placeholder: 'Buscar sesión, carpeta o proyecto…', spellcheck: false, oninput: (e) => { visor.q = e.target.value; visorRender(true); } });
     visor.el.replaceChildren(
       h('div.visor-top',
@@ -13316,10 +13412,12 @@
           chip('done', `✓ Terminadas ${count('done')}`),
           chip('busy', `◌ Trabajando ${count('busy')}`),
           chip('idle', `○ Inactivas ${count('idle')}`)),
+        sectionBtn,
+        personBtn,
         q,
         h('button.visor-close', { title: 'Cerrar el visor (Esc)', onclick: closeVisor }, '✕')),
       list.length ? h('div.visor-grid', list.map(visorCard))
-        : h('div.visor-empty', all.length ? 'Ninguna sesión con este filtro.' : 'No hay sesiones abiertas. Abre una terminal o una IA desde el panel central.'));
+        : h('div.visor-empty', all.length ? 'Ninguna sesión con estos filtros.' : 'No hay sesiones abiertas. Abre una terminal o una IA desde el panel central.'));
     const g = visor.el.querySelector('.visor-grid');
     if (g) g.scrollTop = scroll;
     if (hadFocus || focusQ) { q.focus(); if (pos != null) q.setSelectionRange(pos, pos); }
