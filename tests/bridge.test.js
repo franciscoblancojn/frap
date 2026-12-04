@@ -500,6 +500,19 @@ test('todos.*: pendientes en local/pendientes, orden por dependencias y priorida
   assert.match(out, /#\d+\s+🔵 Avisar al jefe/);
   assert.match(out, /Probar en QA\s+\[pendiente · espera a #\d+\]/);
 
+  // importar (Exportar/Importar): no duplica (mismo nombre y descripción) y traduce las dependencias
+  let ti = await client.call('todos.import', { todos: [
+    { id: 7, title: 'revisar  logs', priority: 'medium' },
+    { id: 8, title: 'Migrar BD', descripcion: 'de otro equipo', priority: 'high', estado: 'en curso' },
+    { id: 9, title: 'Probar migración', depends: [8, 7] },
+  ] });
+  assert.deepEqual(ti, { added: 2, same: 1 });
+  ti = await client.call('todos.import', { todos: [{ id: 8, title: 'Migrar BD', descripcion: 'de otro equipo' }] });
+  assert.deepEqual(ti, { added: 0, same: 1 }, 'importar dos veces no duplica');
+  const tl = (await client.call('todos.list')).todos;
+  const mig = tl.find((t) => t.title === 'Migrar BD');
+  assert.equal(mig.estado, 'en curso');
+  assert.deepEqual(tl.find((t) => t.title === 'Probar migración').depends.sort(), [mig.id, a.id].sort(), 'dependencias con los ids de aquí');
   // skill
   const skill = path.join(root, '.claude', 'skills', 'frap-pendientes', 'SKILL.md');
   assert.equal((await client.call('todos.setSkill', { on: true })).changed.length, 2);
@@ -941,6 +954,19 @@ test('msgs.*: mensajes para personas y de PR en local/mensajes, estados, vincula
   await assert.rejects(client.call('msgs.importPr', { url: 'https://github.com/org/app/issues/3' }), /pull request/);
   await assert.rejects(client.call('msgs.importPr', { url: cmp + '&x', desc: '/etc/passwd' }), /fuera de|\.md/);
 
+  // importar (Exportar/Importar): lo que ya existe (mismo tipo y texto) no se duplica
+  const beforeImp = (await client.call('msgs.list')).mensajes.length;
+  let mi = await client.call('msgs.import', { mensajes: [
+    { tipo: 'persona', texto: 'Marta, cierro el día.', estado: 'enviado' },
+    { tipo: 'persona', titulo: 'Nuevo', texto: 'Mensaje que viene de otro equipo', para: 'Marta', estado: 'enviado', copiedAt: '2026-12-01T10:00:00.000Z' },
+    { tipo: 'pr', texto: 'PR sin url' },
+  ] });
+  assert.deepEqual(mi, { added: 1, same: 1 });
+  mi = await client.call('msgs.import', { mensajes: [{ tipo: 'persona', texto: 'Mensaje   que viene de otro equipo\n' }] });
+  assert.deepEqual(mi, { added: 0, same: 1 }, 'importar dos veces no duplica');
+  const impd = (await client.call('msgs.list')).mensajes;
+  assert.equal(impd.length, beforeImp + 1);
+  assert.deepEqual(['estado', 'person', 'copiedAt'].map((k) => impd.find((m) => m.titulo === 'Nuevo')[k]), ['enviado', marta.id, '2026-12-01T10:00:00.000Z']);
   // skill
   const skill = path.join(root, '.claude', 'skills', 'frap-mensajes', 'SKILL.md');
   assert.equal((await client.call('msgs.setSkill', { on: true })).changed.length, 2);

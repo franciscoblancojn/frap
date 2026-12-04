@@ -2056,6 +2056,8 @@ const ops = {
   /** Crea (sin id) o edita un pendiente. → el pendiente */
   'todos.save': ({ todo }) => { const t = todos.upsert(todo); broadcast({ ev: 'todos' }); return t; },
   'todos.delete': ({ id }) => { todos.remove(id); broadcast({ ev: 'todos' }); return true; },
+  /** Importar (export .json): no duplica los que ya existen (mismo nombre y descripción). {todos} → {added, same} */
+  'todos.import': ({ todos: items }) => { const r = todos.importMany(items); if (r.added) broadcast({ ev: 'todos' }); return r; },
   /** Conversaciones recientes de claude en una carpeta (para «Retomar conversación…»). */
   /**
    * Vista de lectura (📖): la conversación de claude `conv` desde `since` (bytes; sin él, el final). Solo lectura.
@@ -2119,6 +2121,8 @@ const ops = {
   'msgs.list': () => ({ file: messages.MSG_FILE, cli: messages.CLI, skill: messages.skillStatus(), acciones: messages.PR_ACCIONES, mensajes: messages.list() }),
   /** Crea (sin id) o edita: {tipo, titulo, texto, para, person, pr: {url, accion}, session, estado}. → el mensaje */
   'msgs.save': ({ msg }) => { const m = messages.upsert(msg); broadcast({ ev: 'msgs' }); return m; },
+  /** Importar (export .json): no duplica los que ya existen (mismo tipo y texto). {mensajes} → {added, same} */
+  'msgs.import': ({ mensajes }) => { const r = messages.importMany(mensajes); if (r.added) broadcast({ ev: 'msgs' }); return r; },
   'msgs.delete': ({ id }) => { messages.remove(id); broadcast({ ev: 'msgs' }); return true; },
   /**
    * Respaldo: la IA escribió el mensaje en un archivo (…/mensajes/<…>.md) en vez de usar frap-msg. Lo importa (una vez

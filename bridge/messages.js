@@ -213,6 +213,22 @@ function add(input) {
   if (input.session && !prev.session) patch.session = input.session;
   return upsert(patch);
 }
+/**
+ * Importa mensajes de otro equipo (export .json): el que ya existe (mismo tipo y mismo texto, sin importar espacios ni
+ * comentarios HTML, enviado o no) no se duplica. Conservan estado, PR, sesión y «copiado». → {added, same}
+ */
+function importMany(items) {
+  let added = 0;
+  let same = 0;
+  for (const m of Array.isArray(items) ? items : []) {
+    if (!m || typeof m !== 'object' || !String(m.texto || '').trim()) continue;
+    const tipo = m.tipo === 'pr' ? 'pr' : 'persona';
+    const k = textKey(m.texto);
+    if (loadRaw().some((x) => (x.tipo || 'persona') === tipo && textKey(x.texto) === k)) { same++; continue; }
+    try { upsert({ tipo, titulo: m.titulo, texto: m.texto, para: m.para, person: m.person, pr: m.pr || undefined, session: m.session || null, estado: m.estado, copiedAt: m.copiedAt || null }); added++; } catch (_) { /* inválido (p. ej. PR sin URL): se salta */ }
+  }
+  return { added, same };
+}
 function remove(id) {
   const all = loadRaw();
   const n = Number(id);
@@ -385,6 +401,6 @@ Acciones de PR: review (pedir revisión), aprobado, cambios (pedir cambios), com
 const skill = require('./wordpress').skillManager('frap-mensajes', SKILL_MARK, skillText);
 
 module.exports = {
-  MSG_FILE, CLI, TIPOS, ESTADOS, PR_ACCIONES, list, upsert, add, remove, normAccion, prNumber, isMsgFile, importFile, prLink, importPrLink, splitPr,
+  MSG_FILE, CLI, TIPOS, ESTADOS, PR_ACCIONES, list, upsert, add, remove, normAccion, prNumber, isMsgFile, importFile, prLink, importPrLink, splitPr, importMany,
   skillText, skillStatus: () => skill.status(), setSkill: (on) => skill.set(on),
 };

@@ -439,7 +439,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -12481,7 +12481,7 @@
         return { value: c.value, box: kb, el: h('label.xp-item.xp-kid', kb, h('span', c.label), c.sub ? h('span.muted', c.sub) : null) };
       });
       box.addEventListener('change', () => { box.indeterminate = false; for (const k of kids) k.box.checked = box.checked; sync(); });
-      if (kids.length && kids.some((k) => !k.box.checked)) box.indeterminate = kids.some((k) => k.box.checked);
+      if (kids.length && kids.some((k) => !k.box.checked)) { box.indeterminate = kids.some((k) => k.box.checked); if (!box.indeterminate) box.checked = false; }
       rows.push({ value: it.value, box, kids });
       list.append(h('label.xp-item', box, h('span', it.label), it.sub ? h('span.muted', it.sub) : null), ...kids.map((k) => k.el));
     }
@@ -12501,13 +12501,16 @@
     };
   }
 
+  // Normaliza para comparar (sin mayúsculas, tildes ni espacios de más): al importar, lo que ya existe no se duplica
+  const xpNorm = (...v) => v.map((x) => String(x == null ? '' : x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()).join('\u0000');
+  // list: se elige uno por uno (item → {label, sub}); dup: clave de contenido (mismo contenido con otro id = el mismo)
   const CONFIG_PARTS = [
-    { key: 'prompts', label: 'Prompts', count: (c) => (c.prompts || []).length },
-    { key: 'promptCats', label: 'Categorías de prompts', count: (c) => (c.promptCats || []).length },
-    { key: 'actions', label: 'Acciones', count: (c) => (c.actions || []).length },
-    { key: 'pages', label: 'Páginas', count: (c) => (c.pages || []).length },
-    { key: 'timers', label: 'Alertas', count: (c) => (c.timers || []).length },
-    { key: 'tunnels', label: 'Túneles', count: (c) => (c.tunnels || []).length, sub: 'incluye sus contraseñas' },
+    { key: 'prompts', label: 'Prompts', count: (c) => (c.prompts || []).length, list: true, item: (x) => ({ label: `${x.icon ? `${x.icon} ` : ''}${x.title || '(sin título)'}`, sub: String(x.body || '').slice(0, 60) }), dup: (x) => xpNorm(x.title, x.body) },
+    { key: 'promptCats', label: 'Categorías de prompts', count: (c) => (c.promptCats || []).length, list: true, item: (x) => ({ label: `${x.icon ? `${x.icon} ` : ''}${x.name}` }), dup: (x) => xpNorm(x.name) },
+    { key: 'actions', label: 'Acciones', count: (c) => (c.actions || []).length, list: true, item: (x) => ({ label: x.name, sub: x.cmd }), dup: (x) => xpNorm(x.name, x.cmd, x.cwd) },
+    { key: 'pages', label: 'Páginas', count: (c) => (c.pages || []).length, list: true, item: (x) => ({ label: x.name, sub: x.url }), dup: (x) => xpNorm(x.url) },
+    { key: 'timers', label: 'Alertas', count: (c) => (c.timers || []).length, list: true, item: (x) => ({ label: `${x.icon ? `${iconText(x.icon)} ` : ''}${x.title || '(sin título)'}`, sub: x.kind }), dup: (x) => xpNorm(x.title, x.kind, x.every, x.time, x.date, (x.days || []).join(',')) },
+    { key: 'tunnels', label: 'Túneles', count: (c) => (c.tunnels || []).length, sub: 'incluye sus contraseñas', list: true, item: (x) => ({ label: x.name, sub: x.kind === 'port' ? `puerto ${x.port}` : x.url || x.path }), dup: (x) => xpNorm(x.kind, x.port, x.url, x.path) },
     { key: 'modules', label: 'Módulos', count: (c) => MODULE_LIST.length - (((c.modules || {}).off) || []).length, sub: 'qué se muestra en cada panel' },
     { key: 'sections', label: 'Secciones del panel izquierdo', count: (c) => (c.sections || []).filter((s) => s.id !== 'all').length },
     { key: 'rtabs', label: 'Pestañas del panel derecho', count: (c) => Object.keys((c.rtabs || {}).custom || {}).length, sub: 'orden, íconos, títulos y descripciones' },
@@ -12515,7 +12518,14 @@
     { key: 'settings', label: 'Ajustes', sub: 'fuente, editor, lanzadores de claude/codex/opencode' },
   ];
 
-  function pickConfig(src, key) {
+  /** Una parte de la configuración para exportar; `ids`: solo esos elementos (en las que se eligen uno por uno). */
+  function pickConfig(src, key, ids) {
+    const part = CONFIG_PARTS.find((c) => c.key === key);
+    if (part && part.list && ids) {
+      const want = new Set(ids);
+      const arr = (src[key] || []).filter((x) => want.has(x.id));
+      return JSON.parse(JSON.stringify(key === 'timers' ? arr.map(({ nextAt, startedAt, ...t }) => t) : arr));
+    }
     if (key === 'timers') return (src.timers || []).map(({ nextAt, startedAt, ...t }) => t);
     if (key === 'music') {
       const m = src.music || {};
@@ -12550,7 +12560,15 @@
     })), { note: 'Al importar se pueden reabrir las terminales y retomar la última conversación de cada IA en esa carpeta.' });
     const config = checkGroup('Configuración', CONFIG_PARTS.map((c) => ({
       value: c.key, label: c.count ? `${c.label} (${c.count(state)})` : c.label, sub: c.sub,
+      children: c.list ? (state[c.key] || []).filter((x) => x && x.id).map((x) => ({ value: x.id, ...c.item(x) })) : undefined,
     })));
+    if (Bridge.ready) await Promise.all([todosInfo ? null : loadTodos(), msgsInfo ? null : loadMsgs()]);
+    const allTodos = (todosInfo && todosInfo.todos) || [];
+    const allMsgs = (msgsInfo && msgsInfo.mensajes) || [];
+    const todoGroup = checkGroup('Pendientes', allTodos.map((t) => ({ value: t.id, label: `${t.icon ? `${t.icon} ` : ''}${t.title}`, sub: t.estado })),
+      { note: 'Con su prioridad, estado, dependencias y sesión. Al importar, los que ya existen no se duplican.' });
+    const msgGroup = checkGroup('Mensajes', allMsgs.map((m) => ({ value: m.id, label: m.titulo || m.texto.slice(0, 60), sub: `${m.tipo === 'pr' ? 'PR' : m.para || 'persona'} · ${m.estado}` })),
+      { note: 'Para personas y de PR. Al importar, los que ya existen (mismo texto) no se duplican.' });
     const dbs = checkGroup('Bases de datos', ((dbInfo && dbInfo.conns) || []).map((c) => ({ value: c.id, label: c.name, sub: dbTarget(c) })));
     const sshs = checkGroup('SSH', ((sshInfo && sshInfo.hosts) || []).map((c) => ({ value: c.id, label: c.name, sub: sshTarget(c) })));
     const wps = checkGroup('Integraciones · WordPress', ((wpInfo && wpInfo.sites) || []).map((c) => ({ value: c.id, label: c.name, sub: c.url })),
@@ -12587,7 +12605,21 @@
         };
       });
       out.config = {};
-      for (const { value } of config.selected()) out.config[value] = pickConfig(state, value);
+      for (const { value, children } of config.selected()) {
+        const part = CONFIG_PARTS.find((c) => c.key === value);
+        out.config[value] = pickConfig(state, value, part && part.list ? children : null);
+      }
+      // las categorías de los prompts elegidos viajan con ellos
+      if (out.config.prompts) {
+        const cats = new Set(out.config.prompts.map((x) => x.cat).filter(Boolean));
+        const have = new Set((out.config.promptCats || []).map((c) => c.id));
+        const extra = (state.promptCats || []).filter((c) => cats.has(c.id) && !have.has(c.id));
+        if (extra.length) out.config.promptCats = [...(out.config.promptCats || []), ...JSON.parse(JSON.stringify(extra))];
+      }
+      const selTodos = new Set(todoGroup.selected().map((x) => x.value));
+      if (selTodos.size) out.todos = allTodos.filter((t) => selTodos.has(t.id)).map(({ blockedBy, n, ...t }) => t);
+      const selMsgs = new Set(msgGroup.selected().map((x) => x.value));
+      if (selMsgs.size) out.mensajes = allMsgs.filter((m) => selMsgs.has(m.id));
       const selTeam = new Set(teamGroup.selected().map((x) => x.value));
       if (selTeam.size) out.team = ((teamInfo && teamInfo.people) || []).filter((x) => selTeam.has(x.id)).map(({ id, name, icon, role, descripcion, color }) => ({ id, name, icon, role, descripcion, color }));
       if (selDb.length || selSsh.length || selWp.length || selAve.length) {
@@ -12609,14 +12641,14 @@
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       modalClose(true);
       const nTerms = out.projects.reduce((n, p) => n + p.terminals.length, 0);
-      toast(`Exportado: ${out.projects.length} proyecto(s), ${nTerms} terminal(es), ${(out.team || []).length} persona(s) del equipo, ${Object.keys(out.config).length} sección(es) de configuración, ${(out.db || []).length} BD, ${(out.ssh || []).length} SSH, ${((out.integrations || {}).wordpress || []).length} WordPress, ${((out.integrations || {}).aveonline || []).length} Aveonline${out.secrets ? ' (contraseñas y tokens cifrados)' : ''}`, 'ok');
+      toast(`Exportado: ${out.projects.length} proyecto(s), ${nTerms} terminal(es), ${(out.team || []).length} persona(s) del equipo, ${Object.keys(out.config).length} sección(es) de configuración, ${(out.todos || []).length} pendiente(s), ${(out.mensajes || []).length} mensaje(s), ${(out.db || []).length} BD, ${(out.ssh || []).length} SSH, ${((out.integrations || {}).wordpress || []).length} WordPress, ${((out.integrations || {}).aveonline || []).length} Aveonline${out.secrets ? ' (contraseñas y tokens cifrados)' : ''}`, 'ok');
     };
     openModal({
       title: 'Exportar',
       wide: true,
       body: h('div.xp-cols',
         h('div.xp-col', h('h4', 'Panel izquierdo'), projects.el, teamGroup.el, wps.el, aves.el),
-        h('div.xp-col', h('h4', 'Panel derecho'), config.el, dbs.el, sshs.el, credsBox)),
+        h('div.xp-col', h('h4', 'Panel derecho'), config.el, todoGroup.el, msgGroup.el, dbs.el, sshs.el, credsBox)),
       foot: [h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doExport }, '⇩ Exportar')],
     });
   }
@@ -12629,6 +12661,8 @@
       let data;
       try { data = JSON.parse(await f.text()); } catch (_) { toast('El archivo no es un JSON válido', 'err'); return; }
       if (!data || data.format !== EXPORT_FORMAT) { toast('Este archivo no es una exportación de FRAP', 'err'); return; }
+      // para marcar «ya está» los pendientes y mensajes que ya existen
+      if (Bridge.ready && (data.todos || data.mensajes)) await Promise.all([loadTodos(), loadMsgs()]);
       openImport(data, f.name);
     });
     input.click();
@@ -12647,9 +12681,29 @@
         });
       })(),
     })));
+    // ¿ya está aquí? (mismo id o mismo contenido): no se duplica
+    const xpHave = (part, x) => (state[part.key] || []).some((y) => y.id === x.id || part.dup(y) === part.dup(x));
     const config = checkGroup('Configuración', CONFIG_PARTS.filter((c) => cfg[c.key] != null).map((c) => ({
-      value: c.key, label: c.count ? `${c.label} (${c.count(cfg)})` : c.label, sub: c.key === 'settings' ? 'reemplaza tus ajustes' : 'se agrega; mismo id se reemplaza',
+      value: c.key, label: c.count ? `${c.label} (${c.count(cfg)})` : c.label, sub: c.key === 'settings' ? 'reemplaza tus ajustes' : c.list ? 'lo que ya tienes no se duplica' : 'se agrega; mismo id se reemplaza',
+      children: c.list && Array.isArray(cfg[c.key]) ? cfg[c.key].filter((x) => x && x.id).map((x) => {
+        const it = c.item(x);
+        const have = xpHave(c, x);
+        return { value: x.id, label: `${it.label}${have ? ' · ya está' : ''}`, sub: it.sub, checked: !have };
+      }) : undefined,
     })));
+    const inTodos = (Array.isArray(data.todos) ? data.todos : []).filter((t) => t && t.title);
+    const inMsgs = (Array.isArray(data.mensajes) ? data.mensajes : []).filter((m) => m && m.texto);
+    const curTodos = (todosInfo && todosInfo.todos) || [];
+    const curMsgs = (msgsInfo && msgsInfo.mensajes) || [];
+    const msgKey = (m) => `${m.tipo === 'pr' ? 'pr' : 'persona'}\u0000${String(m.texto || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim()}`;
+    const todoGroup = checkGroup('Pendientes', inTodos.map((t, i) => {
+      const have = curTodos.some((y) => xpNorm(y.title, y.descripcion) === xpNorm(t.title, t.descripcion));
+      return { value: i, label: `${t.icon ? `${t.icon} ` : ''}${t.title}${have ? ' · ya está' : ''}`, sub: t.estado, checked: !have };
+    }), { note: 'Los que ya tienes (mismo nombre y descripción) no se duplican.' });
+    const msgGroup = checkGroup('Mensajes', inMsgs.map((m, i) => {
+      const have = curMsgs.some((y) => msgKey(y) === msgKey(m));
+      return { value: i, label: `${m.titulo || String(m.texto).slice(0, 60)}${have ? ' · ya está' : ''}`, sub: `${m.tipo === 'pr' ? 'PR' : m.para || 'persona'} · ${m.estado || 'pendiente'}`, checked: !have };
+    }), { note: 'Los que ya tienes (mismo texto) no se duplican.' });
     const dbs = checkGroup('Bases de datos', (data.db || []).map((c) => ({ value: c.id, label: c.name, sub: c.engine === 'sqlite' ? c.database : `${c.user}@${c.host}` })));
     const sshs = checkGroup('SSH', (data.ssh || []).map((c) => ({ value: c.id, label: c.name, sub: `${c.user}@${c.host}` })));
     const inWp = ((data.integrations || {}).wordpress || []).filter((c) => c && c.id);
@@ -12708,23 +12762,64 @@
           if (r.errors.length) toast(r.errors.join('\n'), 'err');
         } catch (e) { toast(e.message, 'err'); pass.focus(); return; }
       }
+      // pendientes y mensajes: el bridge no duplica los que ya existen
+      const selTodos = todoGroup.selected().map((x) => inTodos[x.value]).filter(Boolean);
+      const selMsgs = msgGroup.selected().map((x) => inMsgs[x.value]).filter(Boolean);
+      if (selTodos.length || selMsgs.length) {
+        if (!Bridge.ready) { toast('Bridge desconectado: no se pueden importar pendientes ni mensajes', 'err'); return; }
+        try {
+          if (selTodos.length) { const r = await Bridge.call('todos.import', { todos: selTodos }); report.push(`${r.added} pendiente(s)${r.same ? ` (${r.same} ya estaban)` : ''}`); loadTodos(); }
+          if (selMsgs.length) { const r = await Bridge.call('msgs.import', { mensajes: selMsgs }); report.push(`${r.added} mensaje(s)${r.same ? ` (${r.same} ya estaban)` : ''}`); loadMsgs(); }
+        } catch (e) { toast(e.message, 'err'); return; }
+      }
       // configuración: se agrega por id (mismo id = se reemplaza)
       const mergeById = (cur, inc) => {
         const byId = new Map(cur.map((x) => [x.id, x]));
         for (const x of inc || []) if (x && x.id) byId.set(x.id, x);
         return [...byId.values()];
       };
-      for (const { value: key } of config.selected()) {
+      /**
+       * Agrega sin duplicar: mismo id = se reemplaza; mismo contenido con otro id = se queda el de aquí (y se anota su id
+       * en `remap`, p. ej. para la categoría de un prompt). Solo los elegidos (`ids`).
+       */
+      const catRemap = new Map();
+      const mergeNoDup = (part, cur, inc, ids, remap) => {
+        const want = ids ? new Set(ids) : null;
+        const out = cur.slice();
+        let n = 0;
+        for (const x of inc || []) {
+          if (!x || !x.id || (want && !want.has(x.id))) continue;
+          const byId = out.findIndex((y) => y.id === x.id);
+          if (byId >= 0) { out[byId] = x; n++; continue; }
+          const same = out.find((y) => part.dup(y) === part.dup(x));
+          if (same) { if (remap) remap.set(x.id, same.id); continue; }
+          out.push(x);
+          n++;
+        }
+        return { list: out, n };
+      };
+      const selCfg = config.selected();
+      // categorías antes que los prompts (para traducir su categoría si ya existía con otro id)
+      selCfg.sort((a, b) => (a.value === 'promptCats' ? -1 : b.value === 'promptCats' ? 1 : 0));
+      for (const { value: key, children } of selCfg) {
         const v = cfg[key];
+        const part = CONFIG_PARTS.find((c) => c.key === key);
+        if (part.list && Array.isArray(v)) {
+          let inc = JSON.parse(JSON.stringify(v));
+          if (key === 'prompts') inc = inc.map((x) => (x.cat && catRemap.has(x.cat) ? { ...x, cat: catRemap.get(x.cat) } : x));
+          const ids = key === 'promptCats' && !children.length ? null : children; // categorías: sin hijos elegidos = todas
+          const r = mergeNoDup(part, state[key] || [], inc, ids, key === 'promptCats' ? catRemap : null);
+          state[key] = r.list;
+          if (key === 'timers') for (const t of state.timers) if (t.enabled && !t.nextAt) startTimer(t);
+          report.push(`${r.n} ${part.label.toLowerCase()}`);
+          continue;
+        }
         if (key === 'settings') {
           state.settings = { ...state.settings, ...v, launchers: { ...state.settings.launchers, ...(v.launchers || {}) } };
         } else if (key === 'music') {
           const have = new Set(state.music.tracks.filter((t) => t.type === 'youtube').map((t) => t.videoId));
           for (const t of v.tracks || []) if (t.videoId && !have.has(t.videoId)) state.music.tracks.push({ ...t, id: uid() });
           for (const k of ['loop', 'shuffle', 'volume']) if (v[k] != null) state.music[k] = v[k];
-        } else if (key === 'timers') {
-          state.timers = mergeById(state.timers, v);
-          for (const t of state.timers) if (t.enabled && !t.nextAt) startTimer(t);
         } else if (key === 'modules') {
           state.modules = { off: Array.isArray((v || {}).off) ? v.off.filter((k) => typeof k === 'string') : [] };
           applyModules();
@@ -12767,7 +12862,7 @@
         h('p.muted', { style: 'margin:0' }, `Exportado ${data.exportedAt ? new Date(data.exportedAt).toLocaleString() : ''}${data.from ? ' desde ' + data.from : ''}. Lo que ya existe con el mismo id se reemplaza.`),
         h('div.xp-cols',
           h('div.xp-col', h('h4', 'Panel izquierdo'), projects.el, termOpts, teamGroup.el, wps.el, aves.el),
-          h('div.xp-col', h('h4', 'Panel derecho'), config.el, dbs.el, sshs.el, secretsBox)),
+          h('div.xp-col', h('h4', 'Panel derecho'), config.el, todoGroup.el, msgGroup.el, dbs.el, sshs.el, secretsBox)),
       ],
       foot: [h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doImport }, '⇧ Importar')],
     });

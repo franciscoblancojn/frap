@@ -31,6 +31,7 @@
 - [x] ✉ Mensajes: interruptor «Solo la sesión actual» (los mensajes de la terminal que está en el panel central; sigue a la sesión activa)
 - [x] ✉ Mensajes: botón «✓ Todos» (a la izquierda de «＋ Nuevo») marca como enviados los pendientes de la lista, con modal de confirmación (respeta los filtros)
 - [x] 🔀 Mensajes «Crear PR»: un solo mensaje con «📋 Título» y «📋 Descripción» (la descripción que la IA deja en mensajes/*.md se une a su enlace compare/…, en cualquier orden, sin duplicar)
+- [x] ⇅ Exportar/Importar: en el panel derecho se elige uno por uno (prompts, categorías, acciones, páginas, alertas, túneles) y viajan también Pendientes y Mensajes; al importar no se duplica lo que ya existe (mismo id o mismo contenido, marcado «ya está»)
 - [x] Renombrar sesión: 📋 copia ícono y título; 🔒 candado que impide cerrarla (indicador en el panel izquierdo y la pestaña, Ctrl+W, eliminar proyecto, celular: el bridge rechaza `session.kill`)
 - [x] 💬 Módulo Chat (panel central): botón en la barra de las sesiones de IA; escribir como una persona del equipo (cabecera «[💬 #N · de Nombre (rol) …]») y la IA responde a cada uno con «↪ #N» (la vista muestra a quién va cada respuesta). Por defecto escribe la persona asignada a la sesión; si no tiene, «Yo». En claude es la vista de lectura con «¿quién escribe?»; en codex/opencode, un modal
 - [x] 👥 Equipo: switch «Yo» (solo una persona; la IA lo sabe con `frap-team yo` y la skill frap-equipo; el Chat la elige por defecto)

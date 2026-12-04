@@ -120,6 +120,33 @@ function remove(id) {
   return true;
 }
 
+/** Clave para no duplicar al importar: el nombre y la descripción (sin mayúsculas, tildes ni espacios de más). */
+const dupKey = (t) => [t.title, t.descripcion].map((s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()).join('\u0000');
+/**
+ * Importa pendientes de otro equipo (export .json): el que ya existe (mismo nombre y descripción) no se duplica; las
+ * dependencias se traducen a los ids de aquí. → {added, same}
+ */
+function importMany(items) {
+  const list0 = (Array.isArray(items) ? items : []).filter((t) => t && typeof t === 'object' && String(t.title || '').trim());
+  const idMap = new Map(); // id del archivo → id de aquí
+  let added = 0;
+  let same = 0;
+  const fresh = [];
+  for (const t of list0) {
+    const cur = loadRaw().find((x) => dupKey(x) === dupKey({ title: String(t.title).trim().slice(0, 200), descripcion: String(t.descripcion || '').slice(0, 8000) }));
+    if (cur) { idMap.set(Number(t.id), cur.id); same++; continue; }
+    const n = upsert({ title: t.title, descripcion: t.descripcion, icon: t.icon, priority: t.priority, estado: t.estado, session: t.session || null });
+    idMap.set(Number(t.id), n.id);
+    fresh.push([n.id, t.depends]);
+    added++;
+  }
+  for (const [id, deps] of fresh) {
+    const d = (Array.isArray(deps) ? deps : []).map((x) => idMap.get(Number(x))).filter((x) => x && x !== id);
+    if (d.length) try { upsert({ id, depends: d }); } catch (_) { /* ciclo con los de aquí: sin esa dependencia */ }
+  }
+  return { added, same };
+}
+
 // ---------- skill frap-pendientes ----------
 const SKILL_MARK = 'frap-pendientes (FRAP)';
 function skillText() {
@@ -159,6 +186,6 @@ Prioridad: urgente, alta, media, baja o sin prioridad (como en Linear). Estado: 
 const skill = require('./wordpress').skillManager('frap-pendientes', SKILL_MARK, skillText);
 
 module.exports = {
-  TODO_FILE, CLI, ESTADOS, list, upsert, remove, normEstado,
+  TODO_FILE, CLI, ESTADOS, list, upsert, remove, normEstado, importMany,
   skillText, skillStatus: () => skill.status(), setSkill: (on) => skill.set(on),
 };

@@ -422,6 +422,7 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 | `todos.list` | — | `{file, cli, skill, estados, todos: [… en orden, con n y blockedBy]}` |
 | `todos.save` | `{todo: {id?, title, descripcion, icon, priority, estado, depends, session}}` | crea (sin id) o edita; valida prioridad, estado, dependencias y ciclos. Emite `{ev: 'todos'}` |
 | `todos.delete` | `{id}` | lo borra y lo quita de las dependencias de los demás |
+| `todos.import` | `{todos: [...]}` | importa (Exportar/Importar): no duplica los que ya existen (mismo nombre y descripción); traduce las dependencias → `{added, same}` |
 | `todos.skill` / `todos.setSkill` | — / `{on}` | estado / instala o quita la skill `frap-pendientes` |
 | `alerts.status` | — | `{ai, module, allowed, cli, skill}` |
 | `alerts.set` | `{ai?, module?}` | interruptor «IA» y pestaña encendida; instala o quita la skill `frap-alertas` (solo con ambos). Las peticiones de `frap-alert` llegan como `{ev: 'alert', alert: {id, action: 'show'\|'create', title, desc, icon, mode, sound, when?, session?}}` |
@@ -441,6 +442,7 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 | `msgs.list` | — | `{file, cli, skill, acciones, mensajes: [… pendientes primero, más nuevos arriba]}` |
 | `msgs.save` | `{msg: {id?, tipo, titulo, texto, para, person, pr: {url, accion}, session, estado}}` | crea (sin id) o edita; valida tipo, URL y acción del PR y estado (al pasar a enviado guarda `sentAt`). Emite `{ev: 'msgs'}` |
 | `msgs.delete` | `{id}` | lo borra |
+| `msgs.import` | `{mensajes: [...]}` | importa (Exportar/Importar): no duplica los que ya existen (mismo tipo y texto) → `{added, same}` |
 | `msgs.importPr` | `{url, session?, desc?, text?}` | respaldo: la IA mostró un enlace de PR. Para crearlo (`compare/…`, `pull/new/…`, `-/merge_requests/new`, `pull-requests/new`) crea un mensaje «🆕 Crear PR» con la descripción `desc` (…/pr-*.md) como texto, o si no hay archivo con `text` (lo que la UI lee en pantalla bajo «Texto sugerido para el PR:», «Descripción del PR:»…; mientras la IA lo sigue escribiendo, la UI lo completa con `msgs.save` si no lo editaste); para uno existente (`pull/N`…), uno de review. Una vez por URL (no duplica el importado de un archivo). `{msg, created}` |
 | `msgs.importFile` | `{path, session?}` | respaldo: importa un mensaje que la IA dejó en un archivo `…/mensajes/*.md\|txt` (dentro de las raíces de `fs.*`): sin los comentarios HTML; con enlace de PR es tipo pr (acción por el nombre: approve, review, changes, comment, merge); persona por el nombre (`fecha-persona-tema`). Una vez por archivo (si cambió y sigue pendiente, actualiza el texto). `{msg, created}` |
 | `msgs.skill` / `msgs.setSkill` | — / `{on}` | estado / instala o quita la skill `frap-mensajes` |
