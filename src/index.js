@@ -824,7 +824,7 @@
         cwd: opts.cwd || p.folders[0],
         cols: 120, rows: 32,
         init: opts.init != null ? opts.init : buildLaunch(kind, p),
-        meta: { projectId: p.id, kind, title: opts.title || (n > 1 ? `${kind} ${n}` : kind), ...(opts.named && opts.title ? { named: true } : {}), ...(opts.person ? { person: opts.person } : {}), ...(opts.icon ? { icon: String(opts.icon).slice(0, 8) } : {}) },
+        meta: { projectId: p.id, kind, title: opts.title || (n > 1 ? `${kind} ${n}` : kind), ...(opts.named && opts.title ? { named: true } : {}), ...(opts.person ? { person: opts.person } : {}), ...(opts.icon ? { icon: String(opts.icon).slice(0, 8) } : {}), ...(opts.torre ? { torre: true } : {}), ...(opts.issue ? { issue: String(opts.issue).slice(0, 20) } : {}) },
         ...(kind === 'claude' ? { git: gitResolve(p) } : {}),
       });
       ensureTerm(info);
@@ -870,7 +870,7 @@
   const iconNode = (ic, cls = 'span.ticon') => (LOGO_ICONS[ic] ? h(`img.${cls.split('.').slice(1).join('.')}.ticon-logo`, { src: `vendor/icons/${LOGO_ICONS[ic].file}.svg`, alt: LOGO_ICONS[ic].name, title: LOGO_ICONS[ic].name }) : h(cls, ic));
   /** Para texto (WhatsApp): el logo se cambia por un emoji. */
   const iconText = (ic) => (LOGO_ICONS[ic] ? LOGO_ICONS[ic].emoji : ic);
-  const SESSION_ICONS = ['', '@shopify', '@wp', '📌', '🚀', '🐞', '🔥', '⭐', '💼', '🛒', '🚚', '📦', '💰', '📊', '🧪', '🛠️', '🔒', '🌐', '📱', '🗄️', '📝', '💬', '📣', '🤝', '⏰', '🎯', '🧭', '🧩', '🎨', '✅', '⚠️', '❗', '🔔', '💡', '🟢', '🟡', '🔴', '🟣', '🔵'];
+  const SESSION_ICONS = ['', '@shopify', '@wp', '🗼', '📌','🚀', '🐞', '🔥', '⭐', '💼', '🛒', '🚚', '📦', '💰', '📊', '🧪', '🛠️', '🔒', '🌐', '📱', '🗄️', '📝', '💬', '📣', '🤝', '⏰', '🎯', '🧭', '🧩', '🎨', '✅', '⚠️', '❗', '🔔', '💡', '🟢', '🟡', '🔴', '🟣', '🔵'];
   /** Ícono propio de una sesión (se ve antes de su nombre y encabeza los mensajes que se copian). */
   const termIcon = (t) => String(((t && t.info.meta) || {}).icon || '');
   /** Renombrar una sesión: nombre (vacío = título automático) e ícono. */
@@ -894,13 +894,24 @@
       copyText(txt); toast(`Copiado: ${txt}`, 'ok');
     } }, '📋');
     const picks = h('div.icon-grid', SESSION_ICONS.map((ic) => h('button.icon-pick', { type: 'button', title: ic ? (LOGO_ICONS[ic] ? LOGO_ICONS[ic].name : '') : 'Sin ícono', onclick: () => { icon.value = ic; } }, ic ? (LOGO_ICONS[ic] ? iconNode(ic, 'span.pick-logo') : ic) : '∅')));
+    // 🗼 torre («una torre por persona»): solo en sesiones de claude/codex; marcar una desmarca las demás
+    const canTorre = !!torreTool(t);
+    const torreCb = h('input', { type: 'checkbox', checked: !!m.torre });
+    const issueIn = h('input', { value: m.issue || '', maxlength: '20', placeholder: termIssue(t) || 'p. ej. AVE-1916' });
     const doSave = async () => {
       const n = name.value.trim();
       const ic = icon.value.trim();
+      const iss = issueIn.value.trim().toUpperCase();
+      if (iss && !TORRE_RE.test(iss)) { toast('Issue no válido (p. ej. AVE-1916)', 'err'); return; }
+      const torre = canTorre && torreCb.checked;
       try {
         // con nombre: queda fijo aunque claude/codex cambien el título. Vacío: vuelve al título automático
-        const info = await Bridge.call('session.meta', { sid, meta: { ...(n ? { title: n, named: true } : { named: false }), icon: ic || null, locked } });
+        const info = await Bridge.call('session.meta', { sid, meta: { ...(n ? { title: n, named: true } : { named: false }), icon: ic || null, locked, ...(canTorre ? { torre, issue: iss || null } : {}) } });
         t.info.meta = info.meta;
+        if (torre) for (const o of terms.values()) {
+          if (o.sid === sid || !(o.info.meta || {}).torre) continue;
+          try { o.info.meta = (await Bridge.call('session.meta', { sid: o.sid, meta: { torre: false } })).meta; } catch (_) { /* cerrada */ }
+        }
         modalClose(true);
       } catch (e) { toast(e.message, 'err'); }
       renderAll();
@@ -911,6 +922,9 @@
       body: [
         h('div.field-row', h('div.field', { style: 'width:80px' }, h('label', 'Ícono'), icon), h('div.field.grow', h('label', 'Nombre'), name), h('div.field', h('label', '\u00a0'), h('div.sess-tools', copyBtn, lockBtn))),
         picks,
+        canTorre ? h('div.field-row.torre-row',
+          h('label.torre-check', { title: 'La sesión torre arranca con el botón 🗼 y crea una sesión por issue (＋ Issue). Solo una sesión es la torre.' }, torreCb, ' 🗼 Torre'),
+          h('div.field.grow', h('label', 'Issue de esta sesión (opcional)'), issueIn)) : null,
         h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, 'El ícono se ve antes del nombre (en el panel izquierdo y en la pestaña) y encabeza los mensajes que copias de esta sesión (WhatsApp). 📋 copia el ícono y el título; 🔒 impide cerrar la sesión hasta quitar el candado.'),
       ],
       foot: [h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar')],
@@ -1324,6 +1338,7 @@
     grouped ? h('span.slot', { title: `Pantalla dividida: panel ${slot + 1}` }, String(slot + 1)) : null,
     termIcon(t) ? iconNode(termIcon(t)) : null,
     h('span.tname', termTitle(t)),
+    (() => { const b = bgBadge(t); paintBgBadge(b, aiBgCount(t)); return b; })(),
     termLocked(t) ? h('span.tlock', { title: 'Con candado: no se puede cerrar (doble clic para quitarlo)' }, '🔒') : null,
     teamOn() && teamPerson((t.info.meta || {}).person) ? h('span.tperson', { title: `Asignada a ${teamPerson(t.info.meta.person).name} (${teamPerson(t.info.meta.person).role})` }, teamAvatar(teamPerson(t.info.meta.person), '.sm'), h('span.tperson-name', { style: `color:${teamColor(teamPerson(t.info.meta.person))}` }, teamPerson(t.info.meta.person).name.split(' ')[0])) : null,
     noticeBadge(t),
@@ -1842,6 +1857,33 @@
     else selectProject(p.id);
   }
 
+  /**
+   * Cuerpo de un proyecto en el panel izquierdo. Activo y con varias carpetas: cada subcarpeta (2.ª en adelante) va arriba de
+   * sus sesiones (las de su cwd), y lo que no cae en ninguna queda bajo la primera. Si no, todas las carpetas arriba y luego las sesiones.
+   */
+  function projectBody(p, active, collapsed, items, slots) {
+    const rowOf = (it) => (it.t ? termItem(it.t, slots.get(it.t.sid), p.id) : viewItem(it.v));
+    const folderRow = (f, i) => h('div.folder', { title: f },
+      h('span', (i === 0 ? '▸ ' : '+ ') + tilde(f)),
+      h('button.icon.mini', { title: 'Quitar carpeta', onclick: () => removeFolder(p, f) }, '✕'));
+    if (collapsed) return [null];
+    if (!active || p.folders.length < 2) return [active ? h('div.folders', p.folders.map(folderRow)) : null, h('div.terms', items.map(rowOf))];
+    const norm = (x) => String(x || '').replace(/\/+$/, '');
+    const subs = p.folders.slice(1).map(norm);
+    const groupOf = (it) => {
+      if (!it.t) return -1;
+      const cwd = norm((it.t.info.meta || {}).cwd);
+      let best = -1;
+      subs.forEach((d, k) => { if ((cwd === d || cwd.startsWith(`${d}/`)) && (best < 0 || d.length > subs[best].length)) best = k; });
+      return best;
+    };
+    const buckets = subs.map(() => []);
+    const rest = [];
+    for (const it of items) { const g = groupOf(it); (g < 0 ? rest : buckets[g]).push(it); }
+    const out = [h('div.folders', [folderRow(p.folders[0], 0)]), h('div.terms', rest.map(rowOf))];
+    subs.forEach((d, k) => out.push(h('div.folders.folder-sub', [folderRow(p.folders[k + 1], k + 1)]), h('div.terms', buckets[k].map(rowOf))));
+    return out;
+  }
   function renderProjects() {
     if (dragging) { dragging.pendingRender = true; return; } // no romper el arrastre en curso
     hideProjectTip();
@@ -1905,11 +1947,7 @@
             h('button.icon', { title: 'Editar (nombre, descripción, URL)', onclick: stop(() => renameProject(p)) }, '✎'),
             h('button.icon.pcollapse', { title: collapsed ? 'Expandir' : 'Colapsar', onclick: stop(() => toggleCollapse(p)) }, collapsed ? '▸' : '▾'),
             h('button.icon', { title: 'Eliminar proyecto', onclick: stop(() => deleteProject(p)) }, '✕'))),
-        active && !collapsed && h('div.folders', p.folders.map((f, i) =>
-          h('div.folder', { title: f },
-            h('span', (i === 0 ? '▸ ' : '+ ') + tilde(f)),
-            h('button.icon.mini', { title: 'Quitar carpeta', onclick: () => removeFolder(p, f) }, '✕')))),
-        collapsed ? null : h('div.terms', items.map((it) => (it.t ? termItem(it.t, slots.get(it.t.sid), p.id) : viewItem(it.v))))));
+        ...projectBody(p, active, collapsed, items, slots)));
     }
     const orphans = sec.id === 'all' ? orphanSessions() : [];
     if (orphans.length) {
@@ -2383,6 +2421,102 @@
     b.title = `Pantalla dividida: ${n} ${n === 1 ? 'panel' : 'paneles'} (clic para cambiar)\nToma las primeras ${SPLIT_MAX} terminales del proyecto (shell, agentes, ssh)`;
   }
 
+  // ---------- 🗼 Torre («una torre por persona», AVE-2798): arranca la torre en la sesión de claude/codex activa ----------
+  // El issue «Torre de <nombre>» de Linear se pide la primera vez y se guarda en state.torreIssue (clic derecho: cambiarlo).
+  const TORRE_RE = /^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/;
+  const torreTool = (t) => { const k = aiToolOf(t); return k === 'claude' || k === 'codex' ? k : null; };
+  const torrePrompt = (issue) => `Arranca mi torre: lee el último «📌 Pendientes» y los «De:» nuevos de mi issue ${issue} en Linear y guíame a cerrarlos en orden: primero lo que desbloquea a otros. Después baja a local todas mis issues abiertas asignadas en Linear (frap-issues: las que falten con «frap-issues.js new <ID> "Título" --prioridad <p>», prioridad tal cual de Linear) y crea la subcarpeta <carpeta de la torre>/<ID> de cada una, para que salgan en el filtro 🗼 Torre de Issues; no escribas en Linear. Si falta LINEAR_API_KEY, guíame a crearla (solo lectura, sin pegarla en el chat) y arma la vigía.`;
+  async function askTorreIssue() {
+    const v = await askText('Issue de tu torre', 'Identificador del issue «Torre de <tu nombre>» en Linear (p. ej. AVE-2832)', state.torreIssue || '');
+    if (v == null || v === '') return null;
+    const id = v.toUpperCase();
+    if (!TORRE_RE.test(id)) { toast('Identificador no válido (p. ej. AVE-2832)', 'err'); return null; }
+    state.torreIssue = id;
+    save();
+    renderTorreBtn();
+    return id;
+  }
+  /** Sesión marcada como torre (casilla «🗼 Torre» en Renombrar). */
+  const isTorre = (t) => !!(t && (t.info.meta || {}).torre);
+  const ISSUE_IN_RE = /\b([A-Z][A-Z0-9]{1,9}-\d{1,7})\b/;
+  /** Issue de una sesión: el que se le puso, o el de su carpeta (p. ej. …/AVE-1916) o su título. '' si no hay. */
+  function termIssue(t) {
+    const m = (t && t.info.meta) || {};
+    if (m.issue) return m.issue;
+    const base = String(m.cwd || '').split('/').filter(Boolean).pop() || '';
+    const a = base.match(ISSUE_IN_RE) || String(termTitle(t) || '').match(ISSUE_IN_RE);
+    return a ? a[1] : '';
+  }
+  // fuera de la torre, el botón busca en la torre lo nuevo para ESTA sesión (no arranca otra torre)
+  const torreNewsPrompt = (torre, t) => {
+    const iss = termIssue(t);
+    return `Revisa en mi torre si hay algo nuevo para esta sesión (${iss ? `issue ${iss}` : `«${termTitle(t)}»`}): en Linear, lee el último «📌 Pendientes» y los «De:» de ${torre}${iss ? ` y los comentarios recientes de ${iss}` : ''}. Dime solo lo que aplica a esta sesión, qué falta y el siguiente paso. No escribas en Linear ni le respondas a nadie sin mi OK.`;
+  };
+  async function startTorre() {
+    if (!torreTool(activeTerm())) { toast('Abre o elige una sesión de claude o codex', 'err'); return; }
+    const id = state.torreIssue || await askTorreIssue();
+    const t = activeTerm();
+    if (!id || !torreTool(t)) return;
+    if (isTorre(t)) { if (sendToTerminal(torrePrompt(id))) toast(`Torre arrancada con ${id}`, 'ok'); }
+    else if (sendToTerminal(torreNewsPrompt(id, t))) toast(`Buscando en la torre (${id}) lo nuevo para esta sesión`, 'ok');
+  }
+  /**
+   * ＋ Issue (solo en la torre): una sesión nueva por issue, en la subcarpeta <carpeta de la torre>/<ISSUE>,
+   * con la misma IA. Así cada una guarda su sessions.json y su NOTES.md aparte. Si ya hay una abierta, va a ella.
+   */
+  async function newTorreIssueSession() {
+    const t = activeTerm();
+    const tool = torreTool(t);
+    if (!tool || !isTorre(t)) { toast('Esto se hace desde la sesión torre', 'err'); return; }
+    const base = String((t.info.meta || {}).cwd || '').replace(/\/+$/, '');
+    if (!base) { toast('No sé en qué carpeta está la torre', 'err'); return; }
+    let local = [];
+    try { local = ((await Bridge.call('issues.list')).issues || []).filter((x) => !x.closed && TORRE_RE.test(x.id)); } catch (_) { /* sin módulo de issues */ }
+    const input = h('input', { list: 'torre-issues-dl', placeholder: 'p. ej. AVE-1916' });
+    const dl = h('datalist', { id: 'torre-issues-dl' }, local.map((x) => h('option', { value: x.id }, x.title || '')));
+    const id = await new Promise((resolve) => {
+      const done = (v) => { close(true); resolve(v); };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(input.value.trim()); });
+      const close = openModal({
+        title: '🗼 Sesión para un issue',
+        body: [h('div.field', h('label', `Issue (se crea la carpeta ${base}/<ISSUE>)`), input, dl),
+          h('p.muted', { style: 'font-size:11px;margin:6px 0 0' }, `Se abre ${AI_NAMES[tool]} en esa carpeta, con el issue como nombre: guarda su sessions.json y sus notas aparte. La lista sale de tus issues locales de FRAP.`)],
+        foot: [h('button', { onclick: () => done(null) }, 'Cancelar'), h('button.primary', { onclick: () => done(input.value.trim()) }, 'Crear sesión')],
+        onClose: () => resolve(null),
+      });
+      setTimeout(() => input.focus(), 30);
+    });
+    if (!id) return;
+    const ID = id.toUpperCase();
+    if (!TORRE_RE.test(ID)) { toast('Issue no válido (p. ej. AVE-1916)', 'err'); return; }
+    const dir = `${base}/${ID}`;
+    const open = [...terms.values()].find((o) => o.info.alive !== false && torreTool(o) && ((o.info.meta || {}).cwd || '').replace(/\/+$/, '') === dir);
+    if (open) { activate(open.sid); toast(`Ya estaba abierta la sesión de ${ID}`, 'ok'); return; }
+    try {
+      const [st] = await Bridge.call('fs.stat', { paths: [dir] });
+      if (!st.exists) await Bridge.call('fs.mkdir', { path: dir });
+      else if (!st.dir) { toast(`${dir} existe y no es una carpeta`, 'err'); return; }
+    } catch (e) { toast(e.message, 'err'); return; }
+    const li = local.find((x) => x.id === ID);
+    const title = li && li.title ? `${ID} ${li.title}`.slice(0, 60) : ID;
+    await launch(tool, { cwd: dir, title, named: true, issue: ID });
+  }
+  function renderTorreBtn() {
+    const b = $('#btn-torre');
+    if (!b) return;
+    const t = activeTerm();
+    const on = !!torreTool(t);
+    const torre = on && isTorre(t);
+    b.classList.toggle('hidden', !on);
+    b.textContent = torre || !on ? '🗼 Torre' : '🗼 Novedades';
+    const iss = state.torreIssue || '<tu issue>';
+    b.title = torre
+      ? `Arrancar tu torre: lee el «📌 Pendientes» y los «De:» de ${iss}\nClic derecho: cambiar el issue de la torre`
+      : `Buscar en tu torre (${iss}) lo nuevo para esta sesión${on && termIssue(t) ? ` (${termIssue(t)})` : ''}\nPara que esta sea la torre: Renombrar (doble clic en la pestaña) → 🗼 Torre\nClic derecho: cambiar el issue de la torre`;
+    const nb = $('#btn-torre-new');
+    if (nb) nb.classList.toggle('hidden', !torre);
+  }
+
   function renderPanes() {
     // el grupo solo se muestra si la terminal activa es parte de él (git, DB, páginas o una 5.ª terminal van solas)
     let group = splitGroup();
@@ -2411,6 +2545,7 @@
     if (shown.length) requestAnimationFrame(() => shown.forEach((t) => { fitTerm(t); termRepaint(t); }));
     renderSplitHandles(group.length);
     renderSplitBtn();
+    renderTorreBtn();
     const pg = isPageView(state.activeSid) ? pageById(state.activeSid.slice(PAGE_PREFIX.length)) : null;
     if (pg) ensurePagePane(pg);
     for (const [id, pane] of pagePanes) pane.classList.toggle('hidden', !pg || pg.id !== id);
@@ -2466,7 +2601,7 @@
       .filter((t) => termKind(t) !== 'action' && t.info.alive !== false)
       .map((t) => {
         const m = t.info.meta || {};
-        return { sid: t.sid, projectId: m.projectId, kind: termKind(t), title: m.title || termKind(t), cwd: m.cwd || '', ...(m.named ? { named: true } : {}), ...(m.sshId ? { sshId: m.sshId } : {}), ...(m.agent && m.agent.session ? { agent: m.agent } : {}), ...(m.person ? { person: m.person } : {}), ...(m.icon ? { icon: m.icon } : {}) };
+        return { sid: t.sid, projectId: m.projectId, kind: termKind(t), title: m.title || termKind(t), cwd: m.cwd || '', ...(m.named ? { named: true } : {}), ...(m.sshId ? { sshId: m.sshId } : {}), ...(m.agent && m.agent.session ? { agent: m.agent } : {}), ...(m.person ? { person: m.person } : {}), ...(m.icon ? { icon: m.icon } : {}), ...(m.torre ? { torre: true } : {}), ...(m.issue ? { issue: m.issue } : {}) };
       });
   }
   function snapshotTerms() {
@@ -2499,7 +2634,7 @@
         const same = out.find((t) => !(t.agent && t.agent.session) && t.projectId === p.id && (t.cwd || '') === f.path && t.kind === e.kind && t.title === e.name);
         if (same) { same.agent = agent; same.fromFile = f.path; continue; }
         out.push({ sid: `file:${e.id}`, projectId: p.id, kind: e.kind, title: e.name, cwd: f.path, agent, fromFile: f.path,
-          ...(e.named ? { named: true } : {}), ...(e.person ? { person: e.person } : {}), ...(e.icon ? { icon: e.icon } : {}) });
+          ...(e.named ? { named: true } : {}), ...(e.person ? { person: e.person } : {}), ...(e.icon ? { icon: e.icon } : {}), ...(e.torre ? { torre: true } : {}), ...(e.issue ? { issue: e.issue } : {}) });
       }
     }
     return out;
@@ -2563,11 +2698,35 @@
     });
   }
 
+  /**
+   * Procesos en segundo plano de una sesión de IA: los que dice su línea de abajo (claude: «2 shells», «1 background
+   * task»…) o los lanzados con run_in_background que la vista 📖 aún ve corriendo. 0 si no hay o no es una IA.
+   */
+  function aiBgCount(t) {
+    if (!t || t.info.alive === false || !aiToolOf(t)) return 0;
+    const m = termFooter(t).match(/(\d+)\s+(?:shells?|agents?|background (?:tasks?|terminals?|jobs?)|tasks? (?:running|in background)|bash(?:es)?|local agents?)\b/i);
+    const fromFooter = m ? Number(m[1]) : 0;
+    const r = t.reader;
+    const fromReader = r && r.bg ? [...r.bg.values()].filter((b) => b.status === 'running').length : 0;
+    return Math.max(fromFooter, fromReader);
+  }
+  /** ⟳ girando con cuántos procesos tiene en segundo plano (oculto si no hay). Se actualiza solo cada 0,7 s. */
+  const bgBadge = (t) => h('span.tbg', { dataset: { bgsid: t.sid } });
+  function paintBgBadge(el, n) {
+    const key = String(n);
+    if (el.dataset.n === key) return;
+    el.dataset.n = key;
+    el.classList.toggle('on', n > 0);
+    el.title = n ? `${n} proceso${n > 1 ? 's' : ''} en segundo plano` : '';
+    el.replaceChildren(...(n ? [h('span.tbg-ico', '⟳'), n > 1 ? h('span.tbg-n', String(n)) : null].filter(Boolean) : []));
+  }
   // indicadores de actividad sin re-render completo
   setInterval(() => {
     for (const t of terms.values()) {
       const cls = dotClass(t);
       for (const el of $$(`[data-sid="${t.sid}"] .dot`)) if (el.className !== cls) el.className = cls;
+      const bgEls = $$(`.tbg[data-bgsid="${t.sid}"]`);
+      if (bgEls.length) { const n = aiBgCount(t); for (const el of bgEls) paintBgBadge(el, n); }
     }
   }, 700);
 
@@ -2853,6 +3012,7 @@
         h('div.title', { style: 'cursor:pointer', onclick: () => activate(t.sid) },
           h('span', { class: dotClass(t) }),
           h('span.name', termTitle(t)),
+          (() => { const b = bgBadge(t); paintBgBadge(b, aiBgCount(t)); return b; })(),
           agents.length ? h('span.badge.claude', `${agents.length} agente${agents.length > 1 ? 's' : ''}`) : null,
           h(`span.badge.${termKind(t)}`, termKind(t))),
         h('div', { style: 'margin-top:6px' },
@@ -11050,6 +11210,7 @@
   async function loadIssues() {
     if (!Bridge.ready || !modOn('internal.issues')) return;
     try { issuesInfo = await Bridge.call('issues.list'); issuesError = null; } catch (e) { issuesError = e.message; }
+    await loadTorreDirs();
     if (state.ui.rtab === 'issues') renderRight();
   }
   /** Instala/actualiza la skill frap-issues si el módulo está activo, o la quita si está apagado. */
@@ -11114,6 +11275,39 @@
     Bridge.send('session.input', { sid: t.sid, data: text });
     toast(`Escrito en ${termTitle(t)} (revisa y pulsa Enter)`, 'ok');
   }
+  /** Sesión de IA viva asociada a la issue (su meta.issue, o su carpeta/título con el ID). null si no hay. */
+  function issueSession(id) {
+    return [...terms.values()].find((t) => t.info.alive !== false && aiToolOf(t) && termIssue(t) === id) || null;
+  }
+  /**
+   * «Iniciar sesión con IA» (sin sesión asociada) / «Ir a la sesión».
+   * Con una torre abierta: la sesión va en <carpeta de la torre>/<ID> (se crea si no existe), en el proyecto de la torre y con
+   * esa subcarpeta agregada al proyecto; su sessions.json lo escribe el bridge al detectar la conversación. Sin torre: en la carpeta
+   * de la issue. Arranca claude con un prompt para que lea la issue (solo lectura).
+   */
+  async function issueSessionGo(i) {
+    const t = issueSession(i.id);
+    if (t) { activate(t.sid); return; }
+    const torre = [...terms.values()].find((o) => o.info.alive !== false && isTorre(o) && (o.info.meta || {}).cwd);
+    let cwd = i.dir;
+    if (torre) {
+      const dir = `${String(torre.info.meta.cwd).replace(/\/+$/, '')}/${i.id}`;
+      try {
+        const [st] = await Bridge.call('fs.stat', { paths: [dir] });
+        if (!st.exists) await Bridge.call('fs.mkdir', { path: dir });
+        else if (!st.dir) { toast(`${dir} existe y no es una carpeta`, 'err'); return; }
+      } catch (e) { toast(e.message, 'err'); return; }
+      const p = project(torre.info.meta.projectId);
+      if (p) {
+        if (!p.folders.includes(dir)) { p.folders.push(dir); save(); }
+        state.activeProject = p.id;
+      }
+      cwd = dir;
+    }
+    const title = i.title ? `${i.id} ${i.title}`.slice(0, 60) : i.id;
+    const prompt = `Toma la issue ${i.id} (skill frap-issues): lee ${i.dir}/issue.md, status.md y changelog.md, dime en máximo 10 líneas el estado, lo que falta y el siguiente paso. Solo lectura: no escribas en Linear ni toques repos hasta que yo lo diga.`;
+    await launch('claude', { cwd, title, named: true, issue: i.id, init: `${buildLaunch('claude', project())} -- ${shQuote(prompt)}` });
+  }
   function newIssue() {
     const id = h('input.mono', { placeholder: 'AVE-303', style: 'text-transform:uppercase' });
     const title = h('input', { placeholder: 'Título (opcional: la IA lo completa desde Linear)' });
@@ -11172,26 +11366,74 @@
     } catch (e) { toast(e.message, 'err'); }
   }
   function issueFile(i, f) { return `${i.dir}/${f}`; }
+  /**
+   * Issues «en torre»: las que tienen subcarpeta <ID> en un proyecto de la torre o una sesión de IA asociada en él.
+   * Proyecto de la torre = el de una sesión marcada 🗼 (se recuerda en state.ui.torreProjects por si la torre está cerrada).
+   */
+  let torreDirIds = new Set(); // subcarpetas <ID> que existen en disco dentro de las carpetas de la torre
+  async function loadTorreDirs() {
+    if (!Bridge.ready) return;
+    const pids = state.ui.torreProjects || [];
+    const ids = new Set();
+    for (const pid of pids) {
+      const p = project(pid);
+      if (!p) continue;
+      for (const f of p.folders) {
+        try { for (const e of (await Bridge.call('fs.list', { path: f })).entries || []) if (e.dir && TORRE_RE.test(e.name)) ids.add(e.name); } catch (_) { /* carpeta fuera de las raíces */ }
+      }
+    }
+    const same = ids.size === torreDirIds.size && [...ids].every((x) => torreDirIds.has(x));
+    torreDirIds = ids;
+    if (!same && state.ui.rtab === 'issues') renderRight();
+  }
+  function torreIssueIds() {
+    const live = [...new Set([...terms.values()].filter((t) => isTorre(t)).map((t) => (t.info.meta || {}).projectId).filter(Boolean))];
+    if (live.length && JSON.stringify(live) !== JSON.stringify(state.ui.torreProjects || [])) { state.ui.torreProjects = live; save(); }
+    const pids = live.length ? live : (state.ui.torreProjects || []);
+    const ids = new Set(torreDirIds);
+    for (const pid of pids) {
+      const p = project(pid);
+      if (!p) continue;
+      for (const f of p.folders) { const b = String(f).replace(/\/+$/, '').split('/').pop(); if (TORRE_RE.test(b)) ids.add(b); }
+      for (const t of sessionsOf(pid)) { const id = termIssue(t); if (id && !isTorre(t)) ids.add(id); }
+    }
+    return ids;
+  }
   function renderIssues() {
     if (!Bridge.ready) return [section('Issues'), h('div.empty-list', 'Bridge desconectado.')];
     if (issuesError) return [section('Issues'), h('div.empty-list', issuesError)];
     if (!issuesInfo) { loadIssues(); return [section('Issues'), h('div.empty-list', 'Cargando…')]; }
-    const f = state.ui.issuesFilter || 'open';
+    let f = state.ui.issuesFilter || 'open';
+    if (!['open', 'closed', 'review', 'all'].includes(f)) f = 'open'; // 'torre' ya no es un filtro: es el interruptor de arriba
     const q = (state.ui.issuesQuery || '').toLowerCase();
+    const torreIds = torreIssueIds();
+    const onlyTorre = !!state.ui.issuesTorre;
     const all = issuesInfo.issues;
-    const counts = { open: all.filter((i) => !i.closed).length, closed: all.filter((i) => i.closed).length, all: all.length };
-    const list = all.filter((i) => (f === 'all' || (f === 'open' ? !i.closed : i.closed)) && (!q || `${i.id} ${i.title} ${i.estado} ${issuePrio(i.priority).label} ${issuePrio(i.priority).en}`.toLowerCase().includes(q)));
+    const base = onlyTorre ? all.filter((i) => torreIds.has(i.id)) : all; // el interruptor acota lo que cuentan los filtros
+    const FILTERS = {
+      open: (i) => !i.closed,
+      closed: (i) => i.closed && !i.review,
+      review: (i) => !!i.review,
+      all: () => true,
+    };
+    const counts = Object.fromEntries(Object.entries(FILTERS).map(([k, fn]) => [k, base.filter(fn).length]));
+    const list = base.filter((i) => FILTERS[f](i) && (!q || `${i.id} ${i.title} ${i.estado} ${issuePrio(i.priority).label} ${issuePrio(i.priority).en}`.toLowerCase().includes(q)));
     const pending = all.filter((i) => !i.closed && i.pending).reduce((n, i) => n + i.pending, 0);
     const search = h('input.filter', { placeholder: 'Buscar por ID, título, estado o prioridad…', value: state.ui.issuesQuery || '' });
     search.addEventListener('input', debounce(() => { state.ui.issuesQuery = search.value; save(); renderRight(); requestAnimationFrame(() => { const s = $('#rbody .filter'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }); }, 200));
     const seg = (k, label) => h(`button.mini${f === k ? '.primary' : ''}`, { onclick: () => { state.ui.issuesFilter = k; save(); renderRight(); } }, `${label} ${counts[k]}`);
+    const torreSw = h('button.mini' + (onlyTorre ? '.primary' : ''), {
+      title: onlyTorre ? 'Viendo solo las issues de la torre · clic: ver todas' : 'Viendo todas las issues · clic: ver solo las de la torre (subcarpeta o sesión en la torre)',
+      onclick: () => { state.ui.issuesTorre = !onlyTorre; save(); renderRight(); },
+    }, onlyTorre ? `🗼 Solo torre ${all.filter((i) => torreIds.has(i.id)).length}` : `Todas las issues ${all.length}`);
     return [
       section('Issues locales',
         h('button.icon', { title: 'Recargar', onclick: () => loadIssues() }, '⟳'),
         h('button.icon', { title: 'Importar issues de otra carpeta (p. ej. un harness viejo con carpetas AVE-123/)', onclick: importIssuesFolder }, '⇩'),
         h('button.primary.mini', { onclick: newIssue }, '+ Nueva')),
-      h('div.iss-bar', seg('open', 'Activas'), seg('closed', 'Cerradas'), seg('all', 'Todas'), h('span.grow'),
+      h('div.iss-bar', torreSw, h('span.grow'),
         h('button.mini', { title: ISSUE_PROMPTS.day(), onclick: () => issueAsk(ISSUE_PROMPTS.day()) }, `📤 Fin de jornada${pending ? ` (${pending})` : ''}`)),
+      h('div.iss-bar', seg('open', 'Activas'), seg('closed', 'Cerradas'), seg('review', '👀 In Review'), seg('all', 'Todas')),
       search,
       h('p.muted.iss-hint', `En ${tilde(issuesInfo.dir)} (fuera de git). La IA las gestiona con la skill frap-issues: dile "toma la issue AVE-…".`),
       list.length ? h('div.iss-list', ISSUE_PRIORITIES.map((p) => {
@@ -11222,6 +11464,7 @@
         h('button.iss-prio', { title: `Prioridad: ${pr.label} (${pr.en}) · clic para cambiarla`, onclick: (e) => issuePrioMenu(e, i) }, pr.icon),
         h('span.iss-id', i.id),
         i.pending && !i.closed ? h('span.iss-pend', { title: `${i.pending} comentario(s)/cambio(s) por enviar a Linear` }, `📤 ${i.pending}`) : null,
+        torreIssueIds().has(i.id) ? h('span.iss-review', { title: 'Tiene subcarpeta o sesión en la torre' }, '🗼') : null,
         i.review ? h('span.iss-review', { title: 'In Review en Linear: entregada, falta la aprobación. En local cuenta como cerrada.' }, '👀 In Review') : null,
         h('span.grow'),
         h('span.muted.iss-date', i.updated ? new Date(i.updated).toLocaleDateString([], { day: '2-digit', month: 'short' }) : '')),
@@ -11230,6 +11473,9 @@
       open ? h('div.iss-acts',
         h('div.iss-files', ['status.md', 'issue.md', 'changelog.md', 'final.md'].filter((x) => i.files.includes(x)).map((x) => h('button.mini', { title: tilde(issueFile(i, x)), onclick: () => openInFrap(issueFile(i, x)) }, x))),
         h('div.iss-files',
+          issueSession(i.id)
+            ? h('button.mini', { title: 'Ir a la sesión de IA asociada a esta issue', onclick: () => issueSessionGo(i) }, '➡ Ir a la sesión')
+            : h('button.mini', { title: `Abrir claude en ${tilde(i.dir)} y asociarlo a ${i.id}`, onclick: () => issueSessionGo(i) }, '✨ Iniciar sesión con IA'),
           i.closed ? null : h('button.mini', { title: ISSUE_PROMPTS.resume(i.id, i), onclick: () => issueAsk(ISSUE_PROMPTS.resume(i.id, i)) }, '🤖 Retomar con la IA'),
           i.closed ? null : h('button.mini', { onclick: () => issueAsk(ISSUE_PROMPTS.close(i.id)) }, '✅ Cerrar'),
           i.url ? h('button.mini', { title: i.url, onclick: () => openPageTab({ url: i.url }) }, '↗ Linear') : null,
@@ -13263,7 +13509,7 @@
         if (own) init = own;
         else if (resume && t.kind === 'codex') init = `${(state.settings.launchers.codex || { cmd: 'codex' }).cmd} resume --last`;
         else if (resume && RESUME[t.kind]) init = buildLaunch(t.kind, proj) + RESUME[t.kind];
-        await launch(['shell', 'claude', 'codex', 'opencode'].includes(t.kind) ? t.kind : 'shell', { title: t.title, cwd: t.cwd, init, named: t.named, person: t.person, icon: t.icon });
+        await launch(['shell', 'claude', 'codex', 'opencode'].includes(t.kind) ? t.kind : 'shell', { title: t.title, cwd: t.cwd, init, named: t.named, person: t.person, icon: t.icon, torre: t.torre, issue: t.issue });
       }
     }
     if (prev && project(prev)) state.activeProject = prev;
@@ -13450,6 +13696,7 @@
         ...visorSections(t).map(visorSecChip),
         h('span.vc-chip', kindIcon(tool || kind), ` ${tool ? AI_NAMES[tool] : kind}`),
         model ? h('span.vc-chip.model', { title: 'Modelo en uso' }, `🧠 ${model}`) : null,
+        aiBgCount(t) ? h('span.vc-chip.bg', { title: 'Procesos en segundo plano' }, h('span.tbg-ico', '⟳'), ` ${aiBgCount(t)} en segundo plano`) : null,
         person ? h('span.vc-chip', { style: `color:${teamColor(person)}` }, teamAvatar(person, '.sm'), ` ${person.name.split(' ')[0]}`) : null,
         ssh ? h('span.vc-chip', { title: sshTarget(ssh) }, `🔐 ${ssh.name}`) : null,
         termLocked(t) ? h('span.vc-chip', '🔒') : null),
@@ -13526,6 +13773,9 @@
   $('#btn-settings').onclick = openSettings;
   $('#btn-transfer').onclick = openTransfer;
   $('#btn-split').onclick = cycleSplit;
+  $('#btn-torre').onclick = startTorre;
+  $('#btn-torre-new').onclick = newTorreIssueSession;
+  $('#btn-torre').oncontextmenu = (e) => { e.preventDefault(); askTorreIssue().then((id) => { if (id) toast(`Issue de tu torre: ${id}`, 'ok'); }); };
   $('#toggle-left').onclick = () => togglePanel('left');
   $('#toggle-right').onclick = () => togglePanel('right');
   for (const b of $$('#launchers button')) b.onclick = () => (b.dataset.launch === 'db' ? openDbView() : b.dataset.launch === 'git' ? openGitView() : b.dataset.launch === 'ssh' ? pickSsh() : b.dataset.launch === 'sftp' ? openSftpView() : b.dataset.launch === 'notes' ? openNotesView() : b.dataset.launch === 'code' ? openCodeView() : b.dataset.launch === 'api' ? openApiView() : launch(b.dataset.launch));

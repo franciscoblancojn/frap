@@ -379,6 +379,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 #launchers button { font: 11px var(--mono); padding: 3px 8px; }
 #launchers .l-icon { padding: 4px 9px; display: flex; align-items: center; }
 #launchers .l-icon img { width: 16px; height: 16px; display: block; }
+.torre-btn { font: 11px var(--mono); padding: 3px 8px; margin-left: 4px; white-space: nowrap; }
+.torre-row { align-items: flex-end; gap: 12px; margin-top: 8px; }
+.torre-check { display: flex; align-items: center; gap: 4px; white-space: nowrap; padding-bottom: 6px; cursor: pointer; }
 .ico { width: 14px; height: 14px; flex: none; display: block; }
 
 #term-host { flex: 1; position: relative; min-height: 0; }
@@ -1827,3 +1830,11 @@ div.vc-tail { font-family: var(--sans); font-size: 11.5px; }
 .git-acct { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .git-acct-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .git-acct-head .mono { font-size: 11px; }
+/* ⟳ procesos en segundo plano de una sesión de IA */
+.tbg { display: none; flex: none; align-items: center; gap: 2px; color: var(--accent); font-size: 12px; line-height: 1; }
+.tbg.on { display: inline-flex; }
+.tbg-ico { display: inline-block; animation: tbg-spin 1.6s linear infinite; font-weight: 700; }
+.tbg-n { font-size: 10px; font-weight: 700; }
+@keyframes tbg-spin { to { transform: rotate(360deg); } }
+.vc-chip.bg { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+@media (prefers-reduced-motion: reduce) { .tbg-ico { animation: none; } }

@@ -496,6 +496,7 @@ function syncSessFile(s) {
   sessfile.upsert(s.meta.cwd, {
     tool: a.tool, id: a.session, name: s.meta.title, kind: s.meta.kind || a.tool, sid: s.sid,
     named: !!s.meta.named, icon: s.meta.icon || undefined, person: s.meta.person || undefined,
+    torre: !!s.meta.torre, issue: s.meta.issue || undefined,
   });
   refreshSaved(s);
 }

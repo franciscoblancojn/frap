@@ -246,6 +246,13 @@ fs.writeSync(fd,JSON.stringify({type:'session_meta',payload:{id:process.argv[2],
   await client.call('session.meta', { sid: s.sid, meta: { title: 'pagos v2', named: true } });
   assert.equal(read()[0].name, 'pagos v2');
   assert.equal(read()[0].named, true);
+  // 🗼 torre e issue de la sesión también quedan en sessions.json; al quitarlos, se borran
+  await client.call('session.meta', { sid: s.sid, meta: { torre: true, issue: 'AVE-1916' } });
+  assert.equal(read()[0].torre, true);
+  assert.equal(read()[0].issue, 'AVE-1916');
+  await client.call('session.meta', { sid: s.sid, meta: { torre: false, issue: null } });
+  assert.equal(read()[0].torre, undefined);
+  assert.equal(read()[0].issue, undefined);
   // sessfile.list lo devuelve por carpeta; fuera de las raíces no
   const got = await client.call('sessfile.list', { dirs: [cwd, '/etc'] });
   assert.equal(got.length, 1);

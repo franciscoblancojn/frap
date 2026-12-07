@@ -25,8 +25,9 @@ function validEntry(e) {
 }
 function clean(e) {
   const o = { tool: e.tool, id: String(e.id), name: str(e.name, 120) || e.tool, kind: str(e.kind, 20) || e.tool };
-  for (const k of ['sid', 'icon', 'person']) { const v = str(e[k], 80); if (v) o[k] = v; }
+  for (const k of ['sid', 'icon', 'person', 'issue']) { const v = str(e[k], 80); if (v) o[k] = v; }
   if (e.named) o.named = true;
+  if (e.torre) o.torre = true; // 🗼 sesión torre («una torre por persona»)
   o.createdAt = Number(e.createdAt) || Date.now();
   o.updatedAt = Number(e.updatedAt) || o.createdAt;
   return o;
