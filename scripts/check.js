@@ -13,7 +13,7 @@ const fail = (msg) => { failed++; console.error(`✗ ${msg}`); };
 const ok = (msg) => console.log(`✓ ${msg}`);
 
 // 1. Sintaxis JS
-for (const f of ['src/index.js', 'bridge/frap-bridge.js', 'bridge/ws.js', 'bridge/db.js', 'bridge/frap-db.js', 'bridge/ssh.js', 'bridge/frap-ssh.js', 'bridge/frap-askpass.js', 'bridge/wordpress.js', 'bridge/frap-wp.js', 'bridge/aveonline.js', 'bridge/frap-ave.js', 'bridge/api.js', 'bridge/frap-api.js', 'bridge/team.js', 'bridge/frap-team.js', 'bridge/todos.js', 'bridge/frap-todo.js', 'bridge/messages.js', 'bridge/frap-msg.js', 'bridge/alerts.js', 'bridge/frap-alert.js', 'bridge/remote.js', 'bridge/captures.js', 'src/qr.js', 'src/capture.js', 'scripts/check.js', 'tests/bridge.test.js', 'tests/db.test.js', 'tests/ssh.test.js']) {
+for (const f of ['src/index.js', 'bridge/frap-bridge.js', 'bridge/ws.js', 'bridge/db.js', 'bridge/frap-db.js', 'bridge/ssh.js', 'bridge/frap-ssh.js', 'bridge/frap-askpass.js', 'bridge/wordpress.js', 'bridge/frap-wp.js', 'bridge/aveonline.js', 'bridge/frap-ave.js', 'bridge/api.js', 'bridge/frap-api.js', 'bridge/team.js', 'bridge/frap-team.js', 'bridge/todos.js', 'bridge/frap-todo.js', 'bridge/messages.js', 'bridge/frap-msg.js', 'bridge/alerts.js', 'bridge/frap-alert.js', 'bridge/remote.js', 'bridge/captures.js', 'src/qr.js', 'src/capture.js', 'scripts/check.js', 'scripts/deploy.js', 'scripts/espejo.js', 'tests/bridge.test.js', 'tests/db.test.js', 'tests/ssh.test.js', 'tests/deploy.test.js']) {
   try { execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); ok(`sintaxis ${f}`); } catch (e) { fail(`sintaxis ${f}\n${e.stderr}`); }
 }
 
@@ -46,6 +46,9 @@ else ok('sin innerHTML');
 for (const f of ['bridge/remote-page.html', 'src/qr.js', 'src/capture.js', 'src/capture.html']) { if (/\.innerHTML\s*=|insertAdjacentHTML|document\.write\(/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))) fail(`${f} usa innerHTML/insertAdjacentHTML (usa nodos con textContent)`); else ok(`${f}: sin innerHTML`); }
 
 if (/\bfetch\s*\(\s*['"`]https?:/.test(js)) fail('src/index.js hace fetch a red externa');
+
+// 4. Espejo con frap-rust (scripts/espejo.js, idéntico en los dos repos; se omite si no encuentra el otro)
+if (require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'espejo.js')], { stdio: 'inherit' }).status !== 0) failed++;
 
 if (failed) { console.error(`\n${failed} chequeo(s) fallaron`); process.exit(1); }
 console.log('\nchequeos estáticos OK');

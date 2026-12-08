@@ -138,3 +138,7 @@ npm run push-v -- patch   # publica una versión (patch|minor|major; --dry-run p
 `npm run push-v` (o el botón «🚀 Versión» de la vista Git) exige estar en `master` y al día con `origin` (los cambios sin commit entran en el commit de la versión); corre `npm run check`, sube la versión de `package.json` (el bridge la lee de ahí), cierra «[Sin publicar]» de [CHANGELOG.md](CHANGELOG.md) (o usa los commits desde la versión anterior), hace el commit «frap X.Y.Z», el tag `vX.Y.Z` y el push. El workflow `.github/workflows/release.yml` crea la release en GitHub con esas notas.
 
 Ver [CLAUDE.md](CLAUDE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## FRAP-Rust
+
+Hay una versión nativa en Rust, [`~/Work/frap-rust`](../frap-rust): un núcleo de un solo binario (sin Node ni Python) que habla el **mismo protocolo** que este bridge, con mucha menos memoria (con 42 sesiones: 598 → 112 MB de RSS) y más rápido. Las dos versiones conviven (datos y puerto aparte) y se mantienen iguales: todo cambio, adición o eliminación aquí se hace también allá (ver «Espejo» en `CLAUDE.md`; lo comprueba `npm run check`).

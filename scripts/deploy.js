@@ -22,6 +22,8 @@ const PKG = path.join(ROOT, 'package.json');
 const CHANGELOG = path.join(ROOT, 'CHANGELOG.md');
 const BRANCH = process.env.FRAP_DEPLOY_BRANCH || 'master';
 const PENDING = '## [Sin publicar]';
+const NAME = 'FRAP'; // nombre en mensajes, CHANGELOG y release
+const SLUG = 'frap'; // asunto del commit de versión: «frap X.Y.Z»
 
 /** '1.3.0' + 'minor' → '1.4.0' */
 function bump(version, kind) {
@@ -45,7 +47,7 @@ function pendingNotes(md) {
 
 /** Notas a partir de los asuntos de los commits (sin merges ni los commits de versión). */
 function notesFromCommits(subjects) {
-  const list = subjects.map((s) => s.trim()).filter((s) => s && !/^frap \d+\.\d+\.\d+$/.test(s) && !/^Merge /.test(s));
+  const list = subjects.map((s) => s.trim()).filter((s) => s && !/^frap(-rust)? \d+\.\d+\.\d+$/.test(s) && !/^Merge /.test(s));
   return list.length ? list.map((s) => `- ${s}`).join('\n') : '- Mantenimiento';
 }
 
@@ -54,7 +56,7 @@ function notesFromCommits(subjects) {
  * una «[Sin publicar]» vacía arriba para lo siguiente.
  */
 function closeChangelog(md, version, date, notes) {
-  const head = '# Changelog\n\nCambios de FRAP por versión (`npm run push-v -- patch|minor|major`).\n';
+  const head = `# Changelog\n\nCambios de ${NAME} por versión (\`npm run push-v -- patch|minor|major\`).\n`;
   const section = `## [${version}] - ${date}\n\n${notes.trim()}\n`;
   let body = String(md || '').trim() ? String(md) : head;
   const lines = body.split('\n');
@@ -103,8 +105,8 @@ function main(argv) {
   }
   const date = new Date().toISOString().slice(0, 10);
 
-  console.log(`→ FRAP ${pkg.version} → ${version} (${tag})\n\n${notes}\n`);
-  if (pending) console.log(`→ Cambios sin commit que entran en el commit «frap ${version}»:\n${pending.split('\n').map((l) => `   ${l}`).join('\n')}\n`);
+  console.log(`→ ${NAME} ${pkg.version} → ${version} (${tag})\n\n${notes}\n`);
+  if (pending) console.log(`→ Cambios sin commit que entran en el commit «${SLUG} ${version}»:\n${pending.split('\n').map((l) => `   ${l}`).join('\n')}\n`);
   if (dry) { console.log('(--dry-run: no se tocó nada)'); return; }
 
   console.log('→ npm run check…');
@@ -117,12 +119,12 @@ function main(argv) {
   console.log(`✓ package.json: ${version}\n✓ CHANGELOG.md: [${version}] - ${date}`);
 
   gitLoud('add', '-A');
-  gitLoud('commit', '-m', `frap ${version}`);
-  gitLoud('tag', '-a', tag, '-m', `FRAP ${version}`);
+  gitLoud('commit', '-m', `${SLUG} ${version}`);
+  gitLoud('tag', '-a', tag, '-m', `${NAME} ${version}`);
   // sin «|| true»: si el push falla, se ve el error
   gitLoud('push', 'origin', BRANCH);
   gitLoud('push', 'origin', tag);
-  console.log(`\n✓ FRAP ${version} publicado. El workflow «release» crea la release ${tag} en GitHub.`);
+  console.log(`\n✓ ${NAME} ${version} publicado. El workflow «release» crea la release ${tag} en GitHub.`);
 }
 
 if (require.main === module) {

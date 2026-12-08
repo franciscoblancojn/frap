@@ -4,6 +4,9 @@ Cambios de FRAP por versión. Escribe aquí lo nuevo mientras trabajas; `npm run
 
 ## [Sin publicar]
 
+- Espejo con FRAP-Rust (`~/Work/frap-rust`): regla en `CLAUDE.md` y chequeo `scripts/espejo.js` dentro de `npm run check` (mismo harness, mismos scripts, mismo contrato de operaciones).
+- `scripts/deploy.js`: nombre del proyecto parametrizado (`NAME`/`SLUG`), para compartirlo con frap-rust.
+
 ## [1.0.0] - 2026-12-08
 
 - TORRE :(

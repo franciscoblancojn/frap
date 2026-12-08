@@ -521,3 +521,7 @@ Eventos bridge → cliente: `{ ev: 'out', sid, d }`, `{ ev: 'exit', sid, code }`
 Al hacer clic en uno de estos archivos (`openEditor`), se abre en el **editor de código** si su módulo está activo. Si no, se abre en la modal de edición.
 - Un archivo que aún no existe (skill nueva, memoria sin crear) se abre como pestaña sin guardar con su plantilla (`codeTemplates`) y se crea con Ctrl+S.
 - Al guardar uno de estos archivos (`cfgFiles`) se valida el JSON y se refresca el panel.
+
+## FRAP-Rust (versión nativa)
+
+`~/Work/frap-rust` reimplementa este bridge en Rust: mismo protocolo RPC por WebSocket, mismas reglas de seguridad y el mismo contrato de operaciones. **La lista de operaciones de este bridge (`const ops = {…}` en `bridge/frap-bridge.js`) es ese contrato**: `frap-rust/docs/ops-node.json` es su copia, y `scripts/espejo.js` (dentro de `npm run check`) falla si una operación se agrega o se elimina aquí sin reflejarlo allá, o si Rust implementa una que Node no tiene. Para refrescarla: `node scripts/node-ops.js > docs/ops-node.json` desde frap-rust.

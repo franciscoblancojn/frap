@@ -163,3 +163,7 @@
 - Grabación y reproducción de sesiones (asciicast)
 - Bridge remoto vía túnel SSH (`ssh -L 7681:127.0.0.1:7681`)
 - Sincronizar los prompts estándar con un repo
+
+## FRAP-Rust (espejo)
+
+- [~] Versión nativa en Rust en `~/Work/frap-rust`: núcleo con 26/170 operaciones; el avance y lo pendiente están en `frap-rust/docs/PARITY.md`. Todo cambio aquí se espeja allá (regla «Espejo» de `CLAUDE.md`).

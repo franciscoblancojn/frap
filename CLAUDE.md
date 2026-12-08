@@ -21,9 +21,23 @@ FRAP es una alternativa ligera a Warp que corre en el navegador: 3 paneles (proy
 9. **Aveonline**: los tokens de la revisión por token solo viven en `FRAP_HOME/aveonline.env` (0600): nunca en la UI (usa `publicSite`; `ave.paste` no los devuelve) ni en la salida de `frap-ave.js`, que es de solo lectura y solo ve tiendas con `ENABLED=1` y `AI=1`. El plugin Aveonline y la app de Shopify (Aveonline Connect, tipo `shopify`) son otros repos: no se tocan sin pedirlo.
 10. La UI está en español.
 
+## Espejo FRAP ↔ FRAP-Rust (regla dura)
+
+<!-- ESPEJO:INICIO -->
+FRAP (`~/Work/frap`: UI web + bridge Node) y FRAP-Rust (`~/Work/frap-rust`: núcleo y app nativa) son **dos implementaciones del mismo producto** y se mantienen iguales. Esta sección es idéntica en los dos `CLAUDE.md`.
+
+1. **Todo cambio, adición o eliminación en un proyecto se hace también en el otro, en el mismo trabajo.** Vale para la funcionalidad (operaciones del protocolo, módulos, ajustes, reglas de seguridad), la documentación (`README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `CHANGELOG.md`) y el harness (`CLAUDE.md`, `scripts/check.js`, `scripts/deploy.js`, `scripts/espejo.js`, `tests/deploy.test.js`, `.github/workflows/release.yml`, `.gitignore` y los scripts de `package.json`).
+2. **Si el otro lado no se puede hacer ahora** (p. ej. una operación que Node tiene y Rust aún no), se deja como pendiente explícito en `frap-rust/docs/PARITY.md` o en el `docs/ROADMAP.md` que corresponda. Nunca en silencio.
+3. **Las operaciones del protocolo son el contrato.** La lista de Node es `frap-rust/docs/ops-node.json` (se regenera con `node scripts/node-ops.js > docs/ops-node.json` desde frap-rust). Una operación nueva o eliminada en el bridge de Node se refleja ahí en el mismo trabajo. Una operación que solo exista en Rust no se permite: se agrega también a Node.
+4. **Lo propio de cada lenguaje** (comandos, dependencias, build, formato) se adapta; la regla, el flujo y la estructura no.
+5. **`npm run check` lo comprueba** si encuentra el otro repo (`../frap` / `../frap-rust`, o `FRAP_DIR` / `FRAP_RUST_DIR`): mismos archivos de harness, mismos scripts de `package.json`, esta sección idéntica, `scripts/espejo.js` y `tests/deploy.test.js` idénticos, y operaciones de Node = `ops-node.json`. Si falla, arregla el espejo: no relajes el chequeo. Sin el otro repo (CI) se omite con un aviso; `FRAP_ESPEJO_ESTRICTO=1` lo vuelve error.
+6. **Al terminar, di qué se espejó y qué quedó pendiente.**
+<!-- ESPEJO:FIN -->
+
 ## Glosario (cómo habla el usuario)
 
 - **ED** o **EC**: el editor de código (vista «Código» del panel central, módulo `center.code`, Alt+Shift+E; código en `index.js` con prefijo `code…`).
+- **El otro**: FRAP-Rust (`~/Work/frap-rust`), si estás en FRAP; o FRAP, si estás en frap-rust.
 
 ## Estructura
 
@@ -74,9 +88,11 @@ integrations/wordpress/frap-wordpress/  plugin de WordPress (PHP) del lado del s
 local/                 datos locales de FRAP (issues…): ignorada en git, nunca se sube
 tests/bridge.test.js   tests de integración del bridge (node:test)
 tests/db.test.js       clasificador, parsers, .env, motores y CLI
+tests/deploy.test.js   versión, notas y CHANGELOG de npm run push-v (idéntico al de frap-rust)
 tests/ssh.test.js      .env, argumentos, askpass, CLI frap-ssh y sftp (con un ssh falso; sftp contra el sftp-server local si existe)
 scripts/check.js       chequeos estáticos + reglas de arriba
 scripts/deploy.js      npm run push-v: versión, CHANGELOG.md, commit, tag vX.Y.Z y push (release: .github/workflows/release.yml)
+scripts/espejo.js      chequeo del espejo con ~/Work/frap-rust (idéntico en los dos repos; lo corre `npm run check`)
 scripts/install-cloudflared.sh  instala cloudflared en FRAP_HOME/bin (proveedor recomendado de los túneles)
 scripts/install-whisper.sh  instala whisper.cpp + modelo en FRAP_HOME/whisper (módulo de voz, transcripción local)
 scripts/install-piper.sh    instala Piper + una voz en español en FRAP_HOME/piper (lectura en voz de los mensajes de la IA)
@@ -85,7 +101,7 @@ docs/                  arquitectura, protocolo y roadmap
 
 ## Comandos
 
-- `npm run check`: chequeos estáticos y tests. **Córrelo antes de dar algo por terminado.**
+- `npm run check`: chequeos estáticos, espejo con frap-rust y tests. **Córrelo antes de dar algo por terminado.**
 - `npm test`: solo los tests del bridge.
 - `npm run push-v -- patch|minor|major`: publica una versión (check, versión en `package.json`, CHANGELOG, commit con todo lo pendiente, tag `vX.Y.Z`, push; la release la crea `.github/workflows/release.yml`). La versión vive solo en `package.json`. **No lo corras tú**: lo corre el usuario. Anota lo nuevo en `CHANGELOG.md` bajo «[Sin publicar]».
 - `npm start`: lanza el bridge y abre la UI (`npm run bridge` la lanza sin abrir).
