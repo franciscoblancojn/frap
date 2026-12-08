@@ -1448,6 +1448,13 @@ li.CodeMirror-hint-active { background: var(--accent); color: var(--bg); }
 .term-pane button.term-person-btn:not(.unassigned) { border-color: color-mix(in srgb, var(--pc, var(--line)) 70%, var(--line)); }
 .term-pane button.term-person-btn:hover { border-color: var(--accent); background: var(--bg-hover); }
 .term-pane button.term-person-btn.unassigned { color: var(--fg-3); border-style: dashed; }
+.term-pane button.vigia-sw { display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 8px 0 9px; background: var(--bg-3); border: 1px solid var(--line); border-radius: 999px; color: var(--fg-3); font-size: 12px; box-shadow: 0 1px 6px rgba(0, 0, 0, .55); }
+.term-pane button.vigia-sw:hover { border-color: var(--accent); }
+.term-pane button.vigia-sw.on { color: var(--fg); border-color: var(--accent); }
+.vigia-knob { position: relative; width: 26px; height: 14px; border-radius: 999px; background: var(--line); transition: background .15s; }
+.vigia-knob::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--fg-3); transition: left .15s, background .15s; }
+.vigia-sw.on .vigia-knob { background: color-mix(in srgb, var(--accent) 55%, var(--bg-3)); }
+.vigia-sw.on .vigia-knob::after { left: 14px; background: var(--accent); }
 .term-person-ico { font-size: 14px; line-height: 1; }
 .term-name { position: absolute; top: 6px; left: 10px; z-index: 20; max-width: calc(100% - 360px); min-width: 0; display: flex; }
 .term-pane button.term-name-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; max-width: 100%; background: var(--bg-3); border: 1px solid var(--line); border-radius: 999px; color: var(--fg); font-size: 12px; font-weight: 600; box-shadow: 0 1px 6px rgba(0, 0, 0, .55); }

@@ -27,6 +27,8 @@ const TEMPLATES = {
 - **Proyecto:**
 - **Equipo:**
 - **Asignado a:**
+- **Creador:**
+- **Persona:**
 - **Etiquetas:**
 - **Fecha límite:**
 - **Creada / actualizada:**
@@ -193,6 +195,59 @@ function createIssue(rawId, title = '', { priority, local } = {}) {
 }
 
 /** Sección "## 📤 Por enviar…" de status.md: cuántos ítems quedan pendientes de enviar al tracker. */
+// ---------- creador y persona del equipo ----------
+// issue.md: «- **Creador:** <quien la creó en el tracker>» y «- **Persona:** <nombre de alguien del equipo de FRAP>» (vacío si no hay).
+// Al bajar la issue la IA copia el creador (`creator`); si coincide con alguien del equipo (equipo.json) se asigna sola la persona.
+const nameSlug = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Persona del equipo que corresponde a un nombre (igual, o mismo primer nombre); null si no hay una sola coincidencia. */
+function matchPerson(name) {
+  let people = [];
+  try { people = require('./team').load().people; } catch (_) { return null; }
+  const q = nameSlug(name);
+  if (!q) return null;
+  const exact = people.filter((p) => nameSlug(p.name) === q);
+  if (exact.length === 1) return exact[0];
+  const first = q.split(' ')[0];
+  const same = people.filter((p) => nameSlug(p.name).split(' ')[0] === first);
+  return same.length === 1 ? same[0] : null;
+}
+const fieldRe = (label) => new RegExp(`^([ \\t]*[-*][ \\t]+\\*\\*${label}:\\*\\*)[ \\t]*(.*)$`, 'm');
+function fieldOf(md, label) { const m = md.match(fieldRe(label)); return m ? m[2].trim() : ''; }
+/** Pone «- **<label>:** value» en issue.md (la línea se crea tras Prioridad/Estado si no existe). */
+function setField(rawId, label, value) {
+  const id = checkId(rawId);
+  const file = path.join(ISSUES_DIR, id, 'issue.md');
+  if (!exists(file)) throw new Error(`No existe ${id}/issue.md`);
+  let md = fs.readFileSync(file, 'utf8');
+  const re = fieldRe(label);
+  if (re.test(md)) md = md.replace(re, (_, a) => `${a} ${value}`.trimEnd());
+  else if (PRIORITY_LINE.test(md)) md = md.replace(PRIORITY_LINE, (m) => `${m}\n- **${label}:** ${value}`);
+  else md = md.replace(/^(#[^\n]*\n)/, `$1\n- **${label}:** ${value}\n`);
+  fs.writeFileSync(file, md);
+}
+/** Quién creó la issue en el tracker. Si Persona está vacía y el creador está en el equipo, la asigna. */
+function setCreator(rawId, name) {
+  const id = checkId(rawId);
+  const n = String(name || '').trim();
+  setField(id, 'Creador', n);
+  const file = path.join(ISSUES_DIR, id, 'issue.md');
+  let person = fieldOf(fs.readFileSync(file, 'utf8'), 'Persona');
+  let auto = false;
+  if (!person && n) { const p = matchPerson(n); if (p) { setField(id, 'Persona', p.name); person = p.name; auto = true; } }
+  return { id, creator: n, person, auto };
+}
+/** Asigna la issue a alguien del equipo (por id o nombre); '' o '-' la deja sin persona. */
+function setPerson(rawId, who) {
+  const id = checkId(rawId);
+  const q = String(who == null ? '' : who).trim();
+  if (!q || q === '-') { setField(id, 'Persona', ''); return { id, person: '' }; }
+  let people = [];
+  try { people = require('./team').load().people; } catch (_) { /* sin equipo */ }
+  const p = people.find((x) => x.id === q) || people.find((x) => nameSlug(x.name) === nameSlug(q)) || matchPerson(q);
+  if (!p) throw new Error(`No hay nadie en el equipo que se llame «${q}» (frap-equipo list)`);
+  setField(id, 'Persona', p.name);
+  return { id, person: p.name };
+}
 function pendingCount(status) {
   const m = status.match(/^##\s*📤[^\n]*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/m);
   if (!m) return 0;
@@ -212,6 +267,8 @@ function readIssue(id) {
   const estado = ((status.match(/\*\*Estado general:\*\*\s*(.+)/) || [])[1] || '').trim();
   const url = ((issue.match(/\*\*URL:\*\*\s*(\S+)/) || [])[1] || '').trim();
   const priority = priorityOf(issue);
+  const creator = fieldOf(issue, 'Creador');
+  const person = fieldOf(issue, 'Persona');
   let updated = 0;
   let files = [];
   try {
@@ -220,7 +277,7 @@ function readIssue(id) {
   } catch (_) { /* nada */ }
   const hasFinal = files.includes('final.md');
   const review = REVIEW_RE.test(estado);
-  return { id, dir, title, estado, priority, url: /^https?:\/\//.test(url) ? url : '', updated, hasFinal, review, closed: hasFinal || review || CLOSED_RE.test(estado), pending: pendingCount(status), files: files.filter((f) => f.endsWith('.md')) };
+  return { id, dir, title, estado, priority, creator, person, url: /^https?:\/\//.test(url) ? url : '', updated, hasFinal, review, closed: hasFinal || review || CLOSED_RE.test(estado), pending: pendingCount(status), files: files.filter((f) => f.endsWith('.md')) };
 }
 function listIssues() {
   ensureLocal();
@@ -412,12 +469,14 @@ Herramienta: \`node ${CLI}\`
 - \`new <ID> ["Título"] [--prioridad <p>]\` crea la carpeta desde las plantillas (si existe, se retoma).
 - \`new LOCAL "Título" --prioridad <p>\` crea una issue **local, sin tracker**, con el siguiente número libre (LOCAL-1, LOCAL-2…). Otro prefijo sin número también vale (p. ej. \`new INT "…"\` → INT-1).
 - \`priority <ID> <p>\` cambia la prioridad.
+- \`creator <ID> "<nombre>"\` anota quién creó la issue en el tracker (línea «Creador» de issue.md) y, si esa persona está en el equipo de FRAP, le asigna la issue sola (línea «Persona»). Si no hay coincidencia la deja sin persona.
+- \`person <ID> "<nombre>"\` asigna la issue a alguien del equipo (\`person <ID> -\` la deja sin persona).
 - \`list [--all]\` lista las issues (activas por defecto) por prioridad, con su estado.
 - \`path <ID>\` imprime la carpeta de la issue.
 
 ## 1. Tomar la issue
 1. \`node ${CLI} new <ID> "Título"\`. Si ya existía, se retoma: leer \`status.md\` y \`changelog.md\` antes de hacer nada.
-2. Traer la issue del tracker (en Linear: \`get_issue\` con relaciones y \`list_comments\`) y pegarla en \`issue.md\` **sin resumir ni reescribir**: título, metadatos, URL, descripción completa en markdown tal cual, relaciones y comentarios. Si cambia en el tracker durante el trabajo, se actualiza \`issue.md\` y se anota en el changelog.
+2. Traer la issue del tracker (en Linear: \`get_issue\` con relaciones y \`list_comments\`), anotar quién la creó con \`creator <ID> "<createdBy>"\` (asigna la persona del equipo si la hay; si no, queda vacía y el usuario la asigna en el módulo) y pegarla en \`issue.md\` **sin resumir ni reescribir**: título, metadatos, URL, descripción completa en markdown tal cual, relaciones y comentarios. Si cambia en el tracker durante el trabajo, se actualiza \`issue.md\` y se anota en el changelog.
 3. Llenar \`status.md\` con el plan inicial: los pasos derivados de la issue, todos en «Pendientes».
 4. Si aplica pasarla a «In Progress» en el tracker, **preguntar antes**; si el usuario prefiere esperar, anotarlo en «📤 Por enviar a Linear».
 5. Rama: en cada repo que se toque, \`git checkout -b LINEAR-<ID>\` desde la rama principal actualizada (o la convención que indique el repo). Si ya existe, cambiar a ella. Anotar en \`status.md\` y el changelog qué rama se usa en qué repo.
@@ -507,7 +566,7 @@ function setSkill(on) {
 
 module.exports = {
   LOCAL_DIR, ISSUES_DIR, ID_RE, FINAL_TEMPLATE,
-  PRIORITIES, parsePriority, setPriority, nextId,
+  PRIORITIES, parsePriority, setPriority, nextId, setCreator, setPerson, matchPerson,
   createIssue, listIssues, readIssue, importIssuesDir, exportLocal, importLocal,
   zip, unzip, crc32, skillText, skillStatus, setSkill, pendingCount,
 };

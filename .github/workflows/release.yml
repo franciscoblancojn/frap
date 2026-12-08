@@ -1,0 +1,34 @@
+# Crea la release de GitHub cuando `npm run push-v` publica un tag vX.Y.Z.
+# Las notas salen de la sección de esa versión en CHANGELOG.md.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: El tag coincide con package.json
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME ≠ package.json $v"; exit 1; }
+      - name: Chequeos
+        run: npm run check
+      - name: Notas de la versión
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "FRAP $v" > notes.md
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "FRAP ${GITHUB_REF_NAME#v}" --notes-file notes.md

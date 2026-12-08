@@ -37,7 +37,7 @@ const remote = require('./remote');
 const sessfile = require('./sessfile');
 const drops = require('./drops');
 
-const VERSION = '1.3.0';
+const VERSION = require('../package.json').version; // una sola fuente: la sube `npm run push-v`
 const STARTED_AT = Date.now();
 const HOME = os.homedir();
 
@@ -2235,6 +2235,7 @@ const ops = {
   'issues.create': ({ id, title, priority, local }) => issues.createIssue(id, title, { priority, local: !!local }),
   /** Prioridad de una issue (formato de Linear en issue.md). */
   'issues.setPriority': ({ id, priority }) => issues.setPriority(id, priority),
+  'issues.setPerson': ({ id, person }) => issues.setPerson(id, person),
   /** Copia carpetas de issues (<ID>/) de otra carpeta sin pisar las existentes. {from, copied, skipped} */
   'issues.importDir': ({ path: p }) => issues.importIssuesDir(safePath(p)),
   /** Skill frap-issues: {claude: {installed, current, file}, codex: {…}} */

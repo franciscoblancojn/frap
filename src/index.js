@@ -439,7 +439,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder', 'gitacc.list', 'gitacc.save', 'gitacc.check'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'issues.setPerson', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder', 'gitacc.list', 'gitacc.save', 'gitacc.check'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -2425,7 +2425,7 @@
   // El issue «Torre de <nombre>» de Linear se pide la primera vez y se guarda en state.torreIssue (clic derecho: cambiarlo).
   const TORRE_RE = /^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/;
   const torreTool = (t) => { const k = aiToolOf(t); return k === 'claude' || k === 'codex' ? k : null; };
-  const torrePrompt = (issue) => `Arranca mi torre: lee el último «📌 Pendientes» y los «De:» nuevos de mi issue ${issue} en Linear y guíame a cerrarlos en orden: primero lo que desbloquea a otros. Después baja a local todas mis issues abiertas asignadas en Linear (frap-issues: las que falten con «frap-issues.js new <ID> "Título" --prioridad <p>», prioridad tal cual de Linear) y crea la subcarpeta <carpeta de la torre>/<ID> de cada una, para que salgan en el filtro 🗼 Torre de Issues; no escribas en Linear. Si falta LINEAR_API_KEY, guíame a crearla (solo lectura, sin pegarla en el chat) y arma la vigía.`;
+  const torrePrompt = (issue) => `Arranca mi torre: lee el último «📌 Pendientes» y los «De:» nuevos de mi issue ${issue} en Linear y guíame a cerrarlos en orden: primero lo que desbloquea a otros. Después baja a local, en cada ciclo, todas mis issues abiertas asignadas en Linear y las que citen los «De:» nuevos o el «📌 Pendientes» y no estén en local (frap-issues: las que falten con «frap-issues.js new <ID> "Título" --prioridad <p>», prioridad tal cual de Linear) y crea la subcarpeta <carpeta de la torre>/<ID> de cada una, para que salgan en el filtro 🗼 Torre de Issues; no escribas en Linear. Si falta LINEAR_API_KEY, guíame a crearla (solo lectura, sin pegarla en el chat) y arma la vigía.`;
   async function askTorreIssue() {
     const v = await askText('Issue de tu torre', 'Identificador del issue «Torre de <tu nombre>» en Linear (p. ej. AVE-2832)', state.torreIssue || '');
     if (v == null || v === '') return null;
@@ -7183,7 +7183,10 @@
     const showRead = isClaudeTerm(t);
     const showSave = isAgentTerm(t) && termKind(t) !== 'ssh' && t.info.alive !== false;
     const showChat = modOn('center.chat') && isAgentTerm(t) && termKind(t) !== 'ssh' && t.info.alive !== false;
-    if (!showPin && !showPerson && !showRead && !showSave && !showChat) { if (chip) chip.remove(); return; }
+    const issueId = isAgentTerm(t) && termKind(t) !== 'ssh' ? termIssue(t) : '';
+    const showIssue = !!issueId && !/^LOCAL-/i.test(issueId);
+    const showVigia = isTorre(t) && isAgentTerm(t) && termKind(t) !== 'ssh' && t.info.alive !== false;
+    if (!showPin && !showPerson && !showRead && !showSave && !showChat && !showIssue && !showVigia) { if (chip) chip.remove(); return; }
     if (!chip) { chip = h('div.term-person'); t.pane.append(chip); }
     chip.classList.toggle('with-tools', !!t.pane.querySelector('.term-tools'));
     const p = teamPerson((t.info.meta || {}).person);
@@ -7196,12 +7199,31 @@
     const save = !showSave ? null : t.info.saved
       ? h('button.term-save.saved', { title: `Sesión guardada en ${tilde(m.cwd || '')}/sessions.json\n${m.agent ? `${m.agent.tool} · ${m.agent.session}\n` : ''}Si se cierra con el equipo, FRAP la reabre retomando esta conversación`, onmousedown: (e) => e.preventDefault(), onclick: () => toast(`Guardada en ${tilde(m.cwd || '')}/sessions.json`, 'ok') }, '💾')
       : h('button.term-save.unsaved', { title: 'Esta sesión aún no está guardada en el sessions.json de su carpeta.\nClic: guardarla ahora (también se guarda sola al escribirle a la IA)', onmousedown: (e) => e.preventDefault(), onclick: () => termSaveSession(t) }, '📥');
-    chip.replaceChildren(...[save, chat, read, pin, !showPerson ? null : p
+    const issueBtn = !showIssue ? null : (() => {
+      const known = issuesInfo && issuesInfo.issues.find((x) => x.id === issueId);
+      const url = (known && known.url) || `https://linear.app/aveonline/issue/${issueId}`;
+      return h('button.term-read.term-issue', { title: `Abrir ${issueId} en Linear`, onmousedown: (e) => e.preventDefault(), onclick: () => openPageTab({ url }) }, '↗');
+    })();
+    const vigiaOn = state.ui.vigiaTorre !== false;
+    const vigia = !showVigia ? null : h(`button.vigia-sw${vigiaOn ? '.on' : ''}`, { role: 'switch', 'aria-checked': String(vigiaOn), title: vigiaOn ? 'Vigía ACTIVA: la torre mira en segundo plano los «De:» nuevos de Linear. Clic: desactivarla (le pide a la IA que detenga el shell)' : 'Vigía APAGADA. Clic: activarla (le pide a la IA que arme el shell que mira el buzón)', onmousedown: (e) => e.preventDefault(), onclick: () => vigiaToggle(t) }, h('span.vigia-lbl', '👁 Vigía'), h('span.vigia-knob'));
+    chip.replaceChildren(...[vigia, issueBtn, save, chat, read, pin, !showPerson ? null : p
       ? h('button.term-person-btn', { style: `--pc:${teamColor(p)}`, title: `Sesión asignada a ${p.name} (${p.role})${p.descripcion ? `\n${p.descripcion}` : ''}\nLa IA lo sabe con la skill frap-equipo. Clic: cambiar`, onmousedown: (e) => e.preventDefault(), onclick: (e) => teamMenu(e, t) },
         teamAvatar(p, '.term-person-ico'), h('span.term-person-name', { style: `color:${teamColor(p)}` }, p.name), h('span.muted.term-person-role', p.role))
       : h('button.term-person-btn.unassigned', { title: 'Asignar esta sesión a una persona del equipo (p. ej. todo lo de tu jefe): la IA escribirá para ella', onmousedown: (e) => e.preventDefault(), onclick: (e) => teamMenu(e, t) }, '＋ Asignar sesión')].filter(Boolean));
   }
   function renderTeamChips() { for (const t of terms.values()) renderTeamChip(t); }
+  /** Interruptor de la vigía en la barra de la torre: guarda el estado y se lo pide a la IA (el shell en segundo plano es de ella). */
+  function vigiaToggle(t) {
+    const on = state.ui.vigiaTorre === false; // el nuevo estado
+    const iss = state.torreIssue || 'mi issue de torre';
+    const prompt = on
+      ? `Vigía ACTIVADA desde FRAP: arma ya la vigía del buzón de ${iss} (vigia-buzon.js con run_in_background, desde el último comentario leído) y relánzala cada vez que termine. Mantén una sola.`
+      : `Vigía DESACTIVADA desde FRAP: detén la vigía del buzón en segundo plano (solo esa tarea, con TaskStop; no mates otros procesos) y no la relances hasta que te lo pida. Puedes seguir leyendo el buzón a mano si te lo pido.`;
+    if (!sendToTerminal(prompt)) { toast('No pude escribirle a la sesión de la torre', 'err'); return; }
+    state.ui.vigiaTorre = on; save();
+    renderTeamChips();
+    toast(on ? 'Vigía activada' : 'Vigía desactivada', 'ok');
+  }
   /** 📥 de la franja: guarda ya la conversación de IA de la terminal en el sessions.json de su carpeta. */
   async function termSaveSession(t) {
     if (!Bridge.ready) { toast('Bridge desconectado', 'err'); return; }
@@ -11206,10 +11228,12 @@
   let issuesInfo = null; // respuesta de issues.list
   let issuesError = null;
   let issuesOpen = null; // id de la issue desplegada
+  let issuesPeopleOpen = false; // selector de personas desplegado
   let issuesSkillSynced = null; // último estado aplicado de la skill (true/false)
   async function loadIssues() {
     if (!Bridge.ready || !modOn('internal.issues')) return;
     try { issuesInfo = await Bridge.call('issues.list'); issuesError = null; } catch (e) { issuesError = e.message; }
+    if (!teamInfo) { try { teamInfo = await Bridge.call('team.list'); } catch (_) { /* sin equipo */ } }
     await loadTorreDirs();
     if (state.ui.rtab === 'issues') renderRight();
   }
@@ -11409,7 +11433,9 @@
     const torreIds = torreIssueIds();
     const onlyTorre = !!state.ui.issuesTorre;
     const all = issuesInfo.issues;
-    const base = onlyTorre ? all.filter((i) => torreIds.has(i.id)) : all; // el interruptor acota lo que cuentan los filtros
+    const scope = onlyTorre ? all.filter((i) => torreIds.has(i.id)) : all; // el interruptor acota lo que cuentan los filtros
+    const selPeople = new Set(state.ui.issuesPeople || []); // filtro por personas: independiente de los demás, varias a la vez ('' = sin persona)
+    const base = selPeople.size ? scope.filter((i) => selPeople.has(i.person || '')) : scope;
     const FILTERS = {
       open: (i) => !i.closed,
       closed: (i) => i.closed && !i.review,
@@ -11426,6 +11452,19 @@
       title: onlyTorre ? 'Viendo solo las issues de la torre · clic: ver todas' : 'Viendo todas las issues · clic: ver solo las de la torre (subcarpeta o sesión en la torre)',
       onclick: () => { state.ui.issuesTorre = !onlyTorre; save(); renderRight(); },
     }, onlyTorre ? `🗼 Solo torre ${all.filter((i) => torreIds.has(i.id)).length}` : `Todas las issues ${all.length}`);
+    const people = (teamInfo && teamInfo.people) || [];
+    const togglePerson = (key) => { const set = new Set(state.ui.issuesPeople || []); if (set.has(key)) set.delete(key); else set.add(key); state.ui.issuesPeople = [...set]; save(); renderRight(); };
+    const chip = (key, node, n, title) => h('button.mini.primary', { title, style: 'display:inline-flex;align-items:center;gap:4px', onclick: () => togglePerson(key) }, node, h('span.muted', String(n)));
+    const optRow = (key, node, label, n) => h('button.mini' + (selPeople.has(key) ? '.primary' : ''), { style: 'display:flex;align-items:center;gap:6px;width:100%;text-align:left;margin:1px 0', onclick: () => togglePerson(key) },
+      h('span', selPeople.has(key) ? '☑' : '☐'), node, h('span.grow', label), h('span.muted', String(n)));
+    const personCount = (name) => scope.filter((i) => (i.person || '') === name).length;
+    const peopleBar = h('div.iss-bar', { style: 'flex-wrap:wrap;gap:4px;align-items:center' },
+      h('button.mini' + (issuesPeopleOpen ? '.primary' : ''), { title: 'Elegir personas para filtrar (puedes marcar varias)', onclick: () => { issuesPeopleOpen = !issuesPeopleOpen; renderRight(); } }, `👥 Personas${selPeople.size ? ` (${selPeople.size})` : ''} ${issuesPeopleOpen ? '▴' : '▾'}`),
+      ...[...selPeople].map((k) => { const p = people.find((x) => x.name === k); return chip(k, k === '' ? '＋👤' : p ? teamAvatar(p) : '👤', personCount(k), `${k || 'Sin persona'} · clic: quitar del filtro`); }),
+      selPeople.size ? h('button.mini', { title: 'Quitar el filtro de personas', onclick: () => { state.ui.issuesPeople = []; save(); renderRight(); } }, '✕') : null);
+    const peoplePanel = !issuesPeopleOpen ? null : h('div.iss-people-panel', { style: 'margin:0 0 6px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg-3)' },
+      ...people.map((p) => optRow(p.name, teamAvatar(p), p.name, personCount(p.name))),
+      optRow('', '＋👤', 'Sin persona', personCount('')));
     return [
       section('Issues locales',
         h('button.icon', { title: 'Recargar', onclick: () => loadIssues() }, '⟳'),
@@ -11434,6 +11473,8 @@
       h('div.iss-bar', torreSw, h('span.grow'),
         h('button.mini', { title: ISSUE_PROMPTS.day(), onclick: () => issueAsk(ISSUE_PROMPTS.day()) }, `📤 Fin de jornada${pending ? ` (${pending})` : ''}`)),
       h('div.iss-bar', seg('open', 'Activas'), seg('closed', 'Cerradas'), seg('review', '👀 In Review'), seg('all', 'Todas')),
+      people.length ? peopleBar : null,
+      peoplePanel,
       search,
       h('p.muted.iss-hint', `En ${tilde(issuesInfo.dir)} (fuera de git). La IA las gestiona con la skill frap-issues: dile "toma la issue AVE-…".`),
       list.length ? h('div.iss-list', ISSUE_PRIORITIES.map((p) => {
@@ -11455,6 +11496,23 @@
       })) : h('div.empty-list', all.length ? 'Nada con ese filtro.' : 'Sin issues todavía. Crea una con "+ Nueva" o dile a la IA "toma la issue AVE-…".'),
     ];
   }
+  /** Asigna la issue a alguien del equipo (personId) o la deja sin persona (null). */
+  async function setIssuePerson(i, personId) {
+    try {
+      const r = await Bridge.call('issues.setPerson', { id: i.id, person: personId || '-' });
+      toast(r.person ? `${i.id}: asignada a ${r.person}` : `${i.id}: sin persona`, 'ok');
+      await loadIssues();
+    } catch (e) { toast(e.message, 'err'); }
+  }
+  /** Arriba a la derecha de la tarjeta: solo el avatar de la persona asignada (clic: cambiar), o ＋ para asignarla. El creador va en el tooltip. */
+  function issueAvatar(i) {
+    const p = i.person && teamInfo ? teamInfo.people.find((x) => x.name === i.person) || null : null;
+    const pick = (ev) => { ev.stopPropagation(); personMenu(ev, { cur: p ? p.id : null, onPick: (id) => setIssuePerson(i, id), onClear: () => setIssuePerson(i, null) }); };
+    const made = i.creator ? `\nCreada por ${i.creator}` : '';
+    if (p) return h('button.iss-av', { style: 'background:none;border:0;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:5px', title: `${p.name} (${p.role})${made}\nClic: cambiar`, onclick: pick }, teamAvatar(p), h('span', { style: `font-size:12px;font-weight:600;color:${teamColor(p)}` }, p.name));
+    if (i.person) return h('button.mini', { title: `«${i.person}» ya no está en el equipo${made}\nClic: cambiar`, onclick: pick }, '👤');
+    return h('button.mini', { title: `Asignar esta issue a una persona del equipo${made}`, onclick: pick }, '＋👤');
+  }
   function issueCard(i) {
     const open = issuesOpen === i.id;
     const pr = issuePrio(i.priority);
@@ -11467,9 +11525,10 @@
         torreIssueIds().has(i.id) ? h('span.iss-review', { title: 'Tiene subcarpeta o sesión en la torre' }, '🗼') : null,
         i.review ? h('span.iss-review', { title: 'In Review en Linear: entregada, falta la aprobación. En local cuenta como cerrada.' }, '👀 In Review') : null,
         h('span.grow'),
-        h('span.muted.iss-date', i.updated ? new Date(i.updated).toLocaleDateString([], { day: '2-digit', month: 'short' }) : '')),
+        issueAvatar(i)),
       h('div.iss-title', { onclick: toggle, title: open ? 'Clic: ocultar opciones' : 'Clic: ver opciones' }, i.title || h('span.muted', '(sin título)')),
       i.estado ? h('div.iss-estado.muted', { onclick: toggle }, i.estado) : null,
+      h('div.iss-foot', { style: 'display:flex;justify-content:flex-end', onclick: toggle }, h('span.muted.iss-date', i.updated ? new Date(i.updated).toLocaleDateString([], { day: '2-digit', month: 'short' }) : '')),
       open ? h('div.iss-acts',
         h('div.iss-files', ['status.md', 'issue.md', 'changelog.md', 'final.md'].filter((x) => i.files.includes(x)).map((x) => h('button.mini', { title: tilde(issueFile(i, x)), onclick: () => openInFrap(issueFile(i, x)) }, x))),
         h('div.iss-files',

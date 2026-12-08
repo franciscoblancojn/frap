@@ -143,6 +143,7 @@
 - [ ] Paleta de comandos (Ctrl+K): proyectos, prompts, lanzadores
 - [ ] Prompts por proyecto, además de los globales
 - [ ] Tema claro
+- [x] `npm run push-v -- patch|minor|major`: versiones de FRAP en git (tag vX.Y.Z + release de GitHub con las notas del CHANGELOG); la versión vive solo en package.json
 
 ## v2: integración profunda con agentes
 

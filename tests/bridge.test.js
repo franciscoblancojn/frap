@@ -110,7 +110,8 @@ test.before(async () => {
   fs.writeFileSync(path.join(fakeBin, 'cloudflared'), '#!/bin/sh\necho "INF Requesting new quick Tunnel on trycloudflare.com..." >&2\necho "INF |  https://falso-tunel-123.trycloudflare.com  |" >&2\necho "args: $*" >&2\nexec sleep 60\n', { mode: 0o755 });
   bridge = fork(path.join(__dirname, '..', 'bridge', 'frap-bridge.js'), [], {
     env: {
-      ...process.env,
+      // sin la cuenta de git de la sesión de claude desde la que se corran los tests (gitaccounts.envFor)
+      ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(FRAP_GIT_ACCOUNT|GIT_SSH_COMMAND|GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+))$/.test(k))),
       FRAP_PORT: '0', FRAP_TOKEN: TOKEN, HOME: root, XDG_CONFIG_HOME: path.join(root, '.config'), CODEX_HOME: path.join(root, '.codex'), CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', FRAP_HOME: path.join(root, 'cfg'),
       FRAP_TEST_SFTP_SERVER: SFTP_SERVER || '', FRAP_TEST_SFTP_LOG: path.join(root, 'sftp.log'),
       FRAP_FS_ROOT: root, FRAP_AI_TMP: aiTmp, FRAP_LOCAL: path.join(root, 'local'), FRAP_QUIET: '1', FRAP_KILL_GRACE_MS: '800', FRAP_AGENT_SCAN_MS: '300', FRAP_REMOTE_HOST: '127.0.0.1', FRAP_REMOTE_PORT: '0', FRAP_REMOTE_TICK_MS: '200', SHELL: '/bin/sh', PATH: `${path.join(root, 'fakebin')}${path.delimiter}${process.env.PATH}`,
@@ -146,7 +147,7 @@ test('rechaza origins web', async () => {
 
 test('hello', async () => {
   const info = await client.call('hello');
-  assert.equal(info.version, '1.3.0');
+  assert.equal(info.version, require('../package.json').version);
   for (const op of ['db.list', 'db.save', 'db.toggle', 'db.check', 'ssh.list', 'ssh.connect', 'session.seen', 'export.creds', 'import.creds', 'git.run', 'music.ytInfo']) assert.ok(info.ops.includes(op), op);
   assert.equal(info.fsRoot, root);
 });

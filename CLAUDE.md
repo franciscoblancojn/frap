@@ -76,6 +76,7 @@ tests/bridge.test.js   tests de integración del bridge (node:test)
 tests/db.test.js       clasificador, parsers, .env, motores y CLI
 tests/ssh.test.js      .env, argumentos, askpass, CLI frap-ssh y sftp (con un ssh falso; sftp contra el sftp-server local si existe)
 scripts/check.js       chequeos estáticos + reglas de arriba
+scripts/deploy.js      npm run push-v: versión, CHANGELOG.md, commit, tag vX.Y.Z y push (release: .github/workflows/release.yml)
 scripts/install-cloudflared.sh  instala cloudflared en FRAP_HOME/bin (proveedor recomendado de los túneles)
 scripts/install-whisper.sh  instala whisper.cpp + modelo en FRAP_HOME/whisper (módulo de voz, transcripción local)
 scripts/install-piper.sh    instala Piper + una voz en español en FRAP_HOME/piper (lectura en voz de los mensajes de la IA)
@@ -86,6 +87,7 @@ docs/                  arquitectura, protocolo y roadmap
 
 - `npm run check`: chequeos estáticos y tests. **Córrelo antes de dar algo por terminado.**
 - `npm test`: solo los tests del bridge.
+- `npm run push-v -- patch|minor|major`: publica una versión (check, versión en `package.json`, CHANGELOG, commit con todo lo pendiente, tag `vX.Y.Z`, push; la release la crea `.github/workflows/release.yml`). La versión vive solo en `package.json`. **No lo corras tú**: lo corre el usuario. Anota lo nuevo en `CHANGELOG.md` bajo «[Sin publicar]».
 - `npm start`: lanza el bridge y abre la UI (`npm run bridge` la lanza sin abrir).
 
 ## Cómo trabajar
