@@ -114,7 +114,7 @@ test.before(async () => {
       ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(FRAP_GIT_ACCOUNT|GIT_SSH_COMMAND|GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+))$/.test(k))),
       FRAP_PORT: '0', FRAP_TOKEN: TOKEN, HOME: root, XDG_CONFIG_HOME: path.join(root, '.config'), CODEX_HOME: path.join(root, '.codex'), CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', FRAP_HOME: path.join(root, 'cfg'),
       FRAP_TEST_SFTP_SERVER: SFTP_SERVER || '', FRAP_TEST_SFTP_LOG: path.join(root, 'sftp.log'),
-      FRAP_FS_ROOT: root, FRAP_AI_TMP: aiTmp, FRAP_LOCAL: path.join(root, 'local'), FRAP_QUIET: '1', FRAP_KILL_GRACE_MS: '800', FRAP_AGENT_SCAN_MS: '300', FRAP_REMOTE_HOST: '127.0.0.1', FRAP_REMOTE_PORT: '0', FRAP_REMOTE_TICK_MS: '200', SHELL: '/bin/sh', PATH: `${path.join(root, 'fakebin')}${path.delimiter}${process.env.PATH}`,
+      FRAP_FS_ROOT: root, FRAP_AI_TMP: aiTmp, FRAP_LOCAL: path.join(root, 'local'), FRAP_QUIET: '1', FRAP_APP_BROWSER: 'chromium', FRAP_KILL_GRACE_MS: '800', FRAP_AGENT_SCAN_MS: '300', FRAP_REMOTE_HOST: '127.0.0.1', FRAP_REMOTE_PORT: '0', FRAP_REMOTE_TICK_MS: '200', SHELL: '/bin/sh', PATH: `${path.join(root, 'fakebin')}${path.delimiter}${process.env.PATH}`,
       GIT_AUTHOR_NAME: 'FRAP Test', GIT_AUTHOR_EMAIL: 'test@frap.local', GIT_COMMITTER_NAME: 'FRAP Test', GIT_COMMITTER_EMAIL: 'test@frap.local',
     },
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
@@ -1151,6 +1151,19 @@ test('init escribe el comando inicial en la shell', async () => {
   const s = await client.call('session.create', { cwd: root, init: 'echo init-$((1+1))' });
   await client.waitOutput(s.sid, /init-2/);
   await client.call('session.kill', { sid: s.sid });
+});
+
+test('open.app: abre http(s) como ventana de app con el navegador; rechaza otros esquemas', async () => {
+  const fake = path.join(root, 'fakebin');
+  const log = path.join(root, 'openapp.log');
+  fs.writeFileSync(path.join(fake, 'chromium'), `#!/bin/sh\necho "$*" >> "${log}"\n`, { mode: 0o755 });
+  const r = await client.call('open.app', { url: 'https://claude.ai/artifact/abc?sk=k#por-torre' });
+  assert.deepEqual(r, { opened: 'https://claude.ai/artifact/abc?sk=k#por-torre', how: 'chromium' });
+  for (let i = 0; i < 50 && !fs.existsSync(log); i++) await new Promise((x) => setTimeout(x, 40));
+  assert.equal(fs.readFileSync(log, 'utf8').trim(), '--app=https://claude.ai/artifact/abc?sk=k#por-torre');
+  await assert.rejects(client.call('open.app', { url: 'file:///etc/passwd' }), /http/);
+  await assert.rejects(client.call('open.app', { url: '--remote-debugging-port=1' }), /inv/);
+  fs.rmSync(path.join(fake, 'chromium'));
 });
 
 test('open.folder: carpeta con xdg-open; archivo seleccionado por D-Bus o, si falla, su carpeta', async () => {

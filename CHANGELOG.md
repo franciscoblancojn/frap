@@ -4,6 +4,8 @@ Cambios de FRAP por versión. Escribe aquí lo nuevo mientras trabajas; `npm run
 
 ## [Sin publicar]
 
+- Bases de datos (panel derecho): el nombre de cada conexión usa todo el ancho y se parte en varias líneas si es largo; el motor (mysql…) y «lectura» pasan a su propia línea, y el host/id también se parte en vez de cortarse.
+- Módulo «Artefactos» (pestaña del panel derecho): agrega artefactos por URL (p. ej. `claude.ai/artifact/…`), lista, filtra, edita, elimina y los abre como pestaña interna en el panel central; los de claude.ai (que prohíbe los iframes) se abren como ventana de app con la operación nueva `open.app` (Chromium `--app=`).
 - Espejo con FRAP-Rust (`~/Work/frap-rust`): regla en `CLAUDE.md` y chequeo `scripts/espejo.js` dentro de `npm run check` (mismo harness, mismos scripts, mismo contrato de operaciones).
 - `scripts/deploy.js`: nombre del proyecto parametrizado (`NAME`/`SLUG`), para compartirlo con frap-rust.
 

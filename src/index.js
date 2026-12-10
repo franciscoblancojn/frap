@@ -112,7 +112,8 @@
     promptCats: [], // categorías de prompts: [{id, name, icon}] (en el panel derecho, cada una en un bloque plegable)
     actions: [], // {id, name, cmd, cwd, ready} comandos con nombre que se encienden/apagan
     pages: [], // {id, name, url, mode: 'default'|'tab'|'iframe'} accesos a páginas web
-    openPages: [], // ids de páginas abiertas como pestaña interna (iframe)
+    openPages: [], // ids de páginas y artefactos abiertos como pestaña interna (iframe)
+    artifacts: [], // {id, name, url, added} artefactos (URL, p. ej. claude.ai/artifact/…) del módulo Artefactos
     // vistas del panel central por proyecto: [{kind: 'git'|'db'|'sftp', projectId, open, data}] (ver "vistas por proyecto")
     views: [],
     // foto de las terminales abiertas: [{sid, projectId, kind, title, cwd, sshId?}] (para reabrirlas tras apagar el equipo)
@@ -194,6 +195,7 @@
       }
     }
     if (!Array.isArray(st.promptCats)) st.promptCats = [];
+    if (!Array.isArray(st.artifacts)) st.artifacts = [];
     if (!st.rtabs || typeof st.rtabs !== 'object') st.rtabs = { order: [], custom: {} };
     if (!Array.isArray(st.rtabs.order)) st.rtabs.order = [];
     if (!st.rtabs.custom || typeof st.rtabs.custom !== 'object') st.rtabs.custom = {};
@@ -439,7 +441,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'issues.setPerson', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder', 'gitacc.list', 'gitacc.save', 'gitacc.check'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'issues.setPerson', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder', 'open.app', 'gitacc.list', 'gitacc.save', 'gitacc.check'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -2285,7 +2287,7 @@
         onclick: () => openPageIframe(pg),
         onauxclick: (e) => { if (e.button === 1) closePageView(id); },
       },
-      h('span.tname', `🌐 ${pg.name}`),
+      h('span.tname', `${isArtifact(pg) ? '🧩' : '🌐'} ${pg.name}`),
       h('span.x', { title: 'Cerrar', onclick: (e) => { e.stopPropagation(); closePageView(id); } }, '✕')));
     }
     // git, DB y Archivos del proyecto (o de "Sin proyecto" no hay: necesitan una carpeta)
@@ -2945,6 +2947,7 @@
     prompts: renderPrompts,
     actions: renderActions,
     pages: renderPages,
+    artifacts: renderArtifacts,
     dbs: renderDbs,
     ssh: renderSsh,
     music: renderMusic,
@@ -2967,7 +2970,7 @@
     else if (name === 'issues') loadIssues();
     else if (name === 'tunnels') loadTunnels(true);
     else if (name === 'scripts') { loadScripts(); if (!issuesInfo) loadIssues(); }
-    else if (name !== 'prompts' && name !== 'actions' && name !== 'pages' && name !== 'dbs' && name !== 'ssh' && name !== 'music' && name !== 'timers') loadConfig();
+    else if (name !== 'prompts' && name !== 'actions' && name !== 'pages' && name !== 'artifacts' && name !== 'dbs' && name !== 'ssh' && name !== 'music' && name !== 'timers') loadConfig();
     if (name === 'dbs') loadDbs();
     if (name === 'ssh') loadSsh();
     updateDock();
@@ -3441,7 +3444,7 @@
   // ---------- páginas: accesos a URLs (pestaña del navegador o pestaña interna con iframe) ----------
   const PAGE_PREFIX = 'page:';
   const isPageView = (sid) => typeof sid === 'string' && sid.startsWith(PAGE_PREFIX);
-  const pageById = (id) => state.pages.find((p) => p.id === id) || null;
+  const pageById = (id) => state.pages.find((p) => p.id === id) || (state.artifacts || []).find((p) => p.id === id) || null;
   /** id de página -> div.page-pane (iframe + barra). Se crean al activarse por primera vez. */
   const pagePanes = new Map();
   const PAGE_MODE_LABEL = { tab: 'navegador', iframe: 'interna' };
@@ -3538,6 +3541,96 @@
           h('button.icon.mini', { title: 'Eliminar', onclick: (e) => { e.stopPropagation(); deletePage(pg); } }, '✕')),
         h('div.path', pg.url)), 'pages', pg.id, movePage);
     })];
+  }
+
+  // ---------- artefactos: URLs (p. ej. claude.ai/artifact/…) que se abren en el panel central ----------
+  /** Sitios que prohíben incrustarse (CSP frame-ancestors): se abren como ventana de app, no en un iframe en blanco. */
+  const NO_IFRAME_RE = /^https:\/\/([\w-]+\.)*claude\.ai\//i;
+  async function openArtifact(a) {
+    if (NO_IFRAME_RE.test(a.url)) {
+      try { await Bridge.call('open.app', { url: a.url }); return; } catch (e) { toast(`${e.message}. Se abre en el navegador`, 'err'); openPageTab(a); return; }
+    }
+    openPageIframe(a);
+  }
+  const isArtifact = (pg) => !!pg && (state.artifacts || []).includes(pg);
+  let artQuery = ''; // filtro de la lista (no se guarda)
+
+  /** Nombre sugerido de una URL: su ancla (#por-torre) o el último tramo de la ruta (el id). */
+  function artifactNameFromUrl(u) {
+    try {
+      const x = new URL(u);
+      const hash = decodeURIComponent(x.hash.replace(/^#/, '')).replace(/[-_]+/g, ' ').trim();
+      return hash || x.pathname.split('/').filter(Boolean).pop() || x.hostname;
+    } catch (_) { return u; }
+  }
+
+  function addArtifact(rawUrl, rawName) {
+    const u = normalizeUrl(rawUrl);
+    if (!u || !/^https?:\/\//i.test(u) || !validUrl(u)) { toast('URL inválida (usa http o https)', 'err'); return false; }
+    const dup = state.artifacts.find((a) => a.url === u);
+    if (dup) { toast(`Ese artefacto ya está: ${dup.name}`, 'err'); return false; }
+    state.artifacts.push({ id: uid(), name: String(rawName || '').trim() || artifactNameFromUrl(u), url: u, added: Date.now() });
+    save();
+    return true;
+  }
+
+  async function deleteArtifact(a) {
+    if (!(await confirmBox(`¿Eliminar el artefacto "${a.name}"?`, a.url))) return;
+    if (state.openPages.includes(a.id)) closePageView(a.id);
+    state.artifacts = state.artifacts.filter((x) => x.id !== a.id);
+    save();
+    renderAll();
+    renderRight();
+  }
+
+  function editArtifact(a) {
+    const name = h('input', { value: a.name, placeholder: 'Nombre' });
+    const url = h('input.mono', { value: a.url });
+    const doSave = () => {
+      const u = normalizeUrl(url.value);
+      if (!name.value.trim() || !/^https?:\/\//i.test(u) || !validUrl(u)) { toast('Nombre y URL http(s) válidos son obligatorios', 'err'); return; }
+      a.name = name.value.trim();
+      if (a.url !== u) { a.url = u; const pane = pagePanes.get(a.id); if (pane) { pane.remove(); pagePanes.delete(a.id); } }
+      save();
+      modalClose(true);
+      renderAll();
+      renderRight();
+    };
+    [name, url].forEach((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSave(); }));
+    openModal({
+      title: `Editar artefacto · ${a.name}`,
+      body: [h('div.field', h('label', 'Nombre'), name), h('div.field', h('label', 'URL'), url)],
+      foot: [h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar')],
+    });
+  }
+
+  function renderArtifacts() {
+    const url = h('input.mono', { placeholder: 'Pega la URL del artefacto…', spellcheck: 'false', style: 'flex:1;min-width:0' });
+    const name = h('input', { placeholder: 'Nombre (opcional)', spellcheck: 'false', style: 'flex:1;min-width:0' });
+    const add = () => { if (addArtifact(url.value, name.value)) { url.value = ''; name.value = ''; renderRight(); } };
+    [url, name].forEach((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); }));
+    const head = section(`Artefactos${state.artifacts.length ? ` (${state.artifacts.length})` : ''}`, h('button.mini.primary', { onclick: add }, '+ Agregar'));
+    const form = h('div', { style: 'display:flex;flex-direction:column;gap:4px;margin:0 2px 8px' }, url, name);
+    const q = h('input.filter', { type: 'search', placeholder: '🔍 Filtrar por nombre o URL…', value: artQuery, spellcheck: 'false' });
+    q.addEventListener('input', () => {
+      artQuery = q.value;
+      const pos = q.selectionStart;
+      renderRight();
+      const n = $('#rbody input.filter'); if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+    });
+    const words = xpNorm(artQuery).split(' ').filter(Boolean);
+    const list = state.artifacts.filter((a) => { const t = xpNorm(a.name, a.url); return words.every((w) => t.includes(w)); });
+    const move = moveInState(() => state.artifacts);
+    const cards = list.map((a) => sortable(h(`div.card.clickable${state.openPages.includes(a.id) ? '.page-open' : ''}`, { title: NO_IFRAME_RE.test(a.url) ? 'Abrir como ventana de app (claude.ai no permite iframes)' : 'Abrir en el panel central', onclick: () => openArtifact(a) },
+      h('div.title',
+        h('span.name', `🧩 ${a.name}`),
+        h('button.icon.mini', { title: 'Abrir en una pestaña del navegador', onclick: (e) => { e.stopPropagation(); openPageTab(a); } }, '↗'),
+        h('button.icon.mini', { title: 'Editar', onclick: (e) => { e.stopPropagation(); editArtifact(a); } }, '✎'),
+        h('button.icon.mini', { title: 'Eliminar', onclick: (e) => { e.stopPropagation(); deleteArtifact(a); } }, '✕')),
+      h('div.path', a.url)), 'artifacts', a.id, move));
+    return [head, form, state.artifacts.length > 1 ? q : null,
+      h('p.muted', { style: 'margin:0 2px 8px;font-size:11px' }, 'Clic = abrir. claude.ai prohíbe los iframes, así que sus artefactos se abren como ventana de app (Chrome/Chromium, con tu sesión); el resto, en el panel central. ↗ = pestaña del navegador.'),
+      ...(cards.length ? cards : [h('div.empty-list', state.artifacts.length ? `Ningún artefacto coincide con «${artQuery.trim()}».` : 'Aún no hay artefactos. Pega una URL y pulsa «+ Agregar».')])];
   }
 
   function editPage(pg) {
@@ -8865,14 +8958,15 @@
         title: c.enabled ? 'Abrir en la pestaña DB' : 'Conexión desactivada',
         onclick: () => { if (c.enabled) openDbView(c.id); },
       },
-        h('div.title',
-          h('span.name', `🗄 ${c.name}`),
-          h(`span.badge.db-${c.engine}`, c.engine),
-          c.uiWrite ? h('span.badge.st-starting', { title: 'La pestaña DB puede ejecutar INSERT, UPDATE, CREATE y ALTER (nunca DELETE, DROP ni TRUNCATE). Los agentes siguen en solo lectura.' }, '✎ escritura') : h('span.badge', '🔒 lectura'),
+        h('div.title.db-title',
+          h('span.name', { title: c.name }, `🗄 ${c.name}`),
           h('button.icon.mini', { title: 'Probar conexión', onclick: (e) => { e.stopPropagation(); testDb({ id: c.id }, c.name); } }, '⚡'),
           h('button.icon.mini', { title: 'Editar', onclick: (e) => { e.stopPropagation(); editDb(c); } }, '✎'),
           h('button.icon.mini', { title: 'Eliminar', onclick: (e) => { e.stopPropagation(); deleteDb(c); } }, '✕')),
-        h('div.path', { title: c.id }, `${dbTarget(c)} · id: ${c.id}`),
+        h('div.db-badges',
+          h(`span.badge.db-${c.engine}`, c.engine),
+          c.uiWrite ? h('span.badge.st-starting', { title: 'La pestaña DB puede ejecutar INSERT, UPDATE, CREATE y ALTER (nunca DELETE, DROP ni TRUNCATE). Los agentes siguen en solo lectura.' }, '✎ escritura') : h('span.badge', '🔒 lectura')),
+        h('div.path.db-path', { title: `${dbTarget(c)} · id: ${c.id}` }, `${dbTarget(c)} · id: ${c.id}`),
         h('div.db-flags',
           h('label.db-flag', { onclick: (e) => e.stopPropagation() },
             dbSwitch(c, 'enabled', c.enabled ? 'Desactivar la conexión (ni la pestaña DB ni los agentes podrán usarla)' : 'Activar la conexión'),
@@ -12919,6 +13013,7 @@
       { key: 'right.prompts', rtab: 'prompts', icon: '💬', name: 'Prompts', desc: 'Prompts guardados para enviar a la IA' },
       { key: 'right.actions', rtab: 'actions', icon: '▶️', name: 'Acciones', desc: 'Comandos con nombre que se encienden y apagan' },
       { key: 'right.pages', rtab: 'pages', icon: '🌐', name: 'Páginas', desc: 'Accesos a páginas web' },
+      { key: 'right.artifacts', rtab: 'artifacts', icon: '🧩', name: 'Artefactos', desc: 'Artefactos por URL (p. ej. claude.ai/artifact/…): agregar, listar, filtrar, eliminar y abrir en el panel central' },
       { key: 'right.dbs', rtab: 'dbs', icon: '🛢️', name: 'Bases de datos', desc: 'Conexiones de BD' },
       { key: 'right.ssh', rtab: 'ssh', icon: '🔐', name: 'SSH', desc: 'Servidores SSH' },
       { key: 'right.music', rtab: 'music', icon: '🎵', name: 'Música', desc: 'Reproductor (y su barra abajo)' },
@@ -13161,6 +13256,7 @@
     { key: 'prompts', label: 'Prompts', count: (c) => (c.prompts || []).length, list: true, item: (x) => ({ label: `${x.icon ? `${x.icon} ` : ''}${x.title || '(sin título)'}`, sub: String(x.body || '').slice(0, 60) }), dup: (x) => xpNorm(x.title, x.body) },
     { key: 'promptCats', label: 'Categorías de prompts', count: (c) => (c.promptCats || []).length, list: true, item: (x) => ({ label: `${x.icon ? `${x.icon} ` : ''}${x.name}` }), dup: (x) => xpNorm(x.name) },
     { key: 'actions', label: 'Acciones', count: (c) => (c.actions || []).length, list: true, item: (x) => ({ label: x.name, sub: x.cmd }), dup: (x) => xpNorm(x.name, x.cmd, x.cwd) },
+    { key: 'artifacts', label: 'Artefactos', count: (c) => (c.artifacts || []).length, list: true, item: (x) => ({ label: x.name, sub: x.url }), dup: (x) => xpNorm(x.url) },
     { key: 'pages', label: 'Páginas', count: (c) => (c.pages || []).length, list: true, item: (x) => ({ label: x.name, sub: x.url }), dup: (x) => xpNorm(x.url) },
     { key: 'timers', label: 'Alertas', count: (c) => (c.timers || []).length, list: true, item: (x) => ({ label: `${x.icon ? `${iconText(x.icon)} ` : ''}${x.title || '(sin título)'}`, sub: x.kind }), dup: (x) => xpNorm(x.title, x.kind, x.every, x.time, x.date, (x.days || []).join(',')) },
     { key: 'tunnels', label: 'Túneles', count: (c) => (c.tunnels || []).length, sub: 'incluye sus contraseñas', list: true, item: (x) => ({ label: x.name, sub: x.kind === 'port' ? `puerto ${x.port}` : x.url || x.path }), dup: (x) => xpNorm(x.kind, x.port, x.url, x.path) },

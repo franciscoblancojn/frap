@@ -98,6 +98,7 @@
 ## v1.1: pulido
 
 - [x] Acciones: comandos con nombre e interruptor encender/apagar (VPN…), patrón de "lista", log e indicador en la barra de estado
+- [x] Artefactos (pestaña derecha): URL → lista con filtro, editar/eliminar, abrir en el panel central (reusa la pestaña interna de Páginas); claude.ai prohíbe iframes → ventana de app con `open.app`
 - [x] Páginas: accesos nombre + URL, abrir en pestaña del navegador (por defecto) o pestaña interna (iframe), modo por página y global
 - [x] Bases de datos: conexiones en `.env` (0600), pestaña DB (tablas, editor, resultados, historial, CSV), CLI `frap-db` de solo lectura para agentes y skill para claude/codex
 - [x] Exportar / importar configurable: proyectos y terminales, configuración, BD y SSH (contraseñas cifradas), reabrir terminales retomando la conversación

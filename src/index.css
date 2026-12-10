@@ -599,6 +599,11 @@ body.split-dragging-col, body.split-dragging-col * { cursor: col-resize !importa
 .badge.db-sqlite { color: #9ece6a; }
 .db-agents { border-style: dashed; }
 .db-card.off { opacity: .55; }
+/* el nombre usa todo el ancho (se parte en varias líneas si hace falta); motor y lectura van en su propia línea */
+.db-title { align-items: flex-start; }
+.db-title .name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.3; }
+.db-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.db-path { white-space: normal; overflow-wrap: anywhere; }
 .db-flags { display: flex; flex-wrap: nowrap; gap: 10px; margin-top: 6px; min-width: 0; }
 /* interruptores compactos en las tarjetas de DB/SSH: los tres siempre en una línea */
 .db-flags .switch { width: 24px; height: 14px; border-radius: 7px; }

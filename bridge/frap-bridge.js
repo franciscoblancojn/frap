@@ -2504,6 +2504,29 @@ const ops = {
     await launch('xdg-open', [dir]);
     return { opened: dir, how: 'xdg-open' };
   },
+  /**
+   * Abre una URL http(s) como ventana de app (Chrome/Chromium/Brave/Edge con `--app=`: sin barra de pestañas y con la
+   * sesión del navegador). Es para sitios que prohíben los iframes (p. ej. claude.ai/artifact). Solo ejecuta navegadores
+   * conocidos, con la URL como único argumento (`--app=<url>`, no puede ser una opción).
+   */
+  'open.app': async ({ url }) => {
+    let u;
+    try { u = new URL(String(url || '')); } catch (_) { throw new Error('URL inválida'); }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Solo URLs http o https');
+    const arg = `--app=${u.href}`;
+    const tries = process.platform === 'darwin'
+      ? [['open', ['-na', 'Google Chrome', '--args', arg]], ['open', ['-na', 'Chromium', '--args', arg]], ['open', ['-na', 'Microsoft Edge', '--args', arg]]]
+      : (process.env.FRAP_APP_BROWSER ? [process.env.FRAP_APP_BROWSER] : ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'brave-browser', 'microsoft-edge']).map((b) => [b, [arg]]);
+    for (const [cmd, args] of tries) {
+      const ok = await new Promise((resolve) => {
+        const child = spawn(cmd, args, { detached: true, stdio: 'ignore', env: childEnv({}) });
+        child.once('error', () => resolve(false));
+        child.once('spawn', () => { child.unref(); resolve(true); });
+      });
+      if (ok) return { opened: u.href, how: cmd };
+    }
+    throw new Error('No se encontró un navegador basado en Chromium (Chrome, Chromium, Brave o Edge) para abrir la ventana');
+  },
   /** Título/autor de un video (oEmbed público de YouTube, sin API key). */
   'music.ytInfo': async ({ id }) => {
     if (!/^[\w-]{11}$/.test(String(id || ''))) throw new Error('ID de video de YouTube inválido');
