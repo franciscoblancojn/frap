@@ -27,6 +27,7 @@ class FRAPWP_KIT
         'comments' => ['create' => ['post' => 123, 'content' => 'Comentario'], 'update' => ['status' => 'approved']],
         'products' => ['create' => ['name' => 'Producto', 'type' => 'simple', 'regular_price' => '19900', 'description' => 'Descripción', 'status' => 'draft'], 'update' => ['regular_price' => '19900']],
         'product_categories' => ['create' => ['name' => 'Categoría'], 'update' => ['name' => 'Otro nombre']],
+        'product_brands' => ['create' => ['name' => 'Marca'], 'update' => ['description' => '<p>Descripción de la marca</p>']],
         'coupons' => ['create' => ['code' => 'DESCUENTO10', 'discount_type' => 'percent', 'amount' => '10'], 'update' => ['amount' => '15']],
         'orders' => ['update' => ['status' => 'completed']],
     ];
@@ -186,7 +187,7 @@ node wp.js delete <recurso>/<id> [force=true]     # a la papelera (force=true bo
 ```
 
 - Recursos: posts, pages, media, categories, tags, comments, users, plugins y, con WooCommerce, products
-  (y `products/<id>/variations[/<id>]`), product_categories, coupons, orders, customers.
+  (y `products/<id>/variations[/<id>]`), product_categories, product_brands (marcas, si WooCommerce las tiene), coupons, orders, customers.
 - Al listar: `search=…`, `per_page=20`, `page=2`, `status=draft`, `orderby=date`, `order=desc` y
   `_fields=id,name,title` (pide solo los campos que necesites: las respuestas son grandes). El total sale en stderr.
 - Los campos para crear o editar son los de la API REST de WordPress (`/wp/v2`) y WooCommerce (`/wc/v3`):

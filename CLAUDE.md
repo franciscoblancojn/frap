@@ -15,6 +15,7 @@ FRAP es una alternativa ligera a Warp que corre en el navegador: 3 paneles (proy
 6. **Bases de datos**:
    - Las contraseñas solo viven en `FRAP_HOME/databases.env` (0600): nunca en el estado de la UI, en localStorage ni en las respuestas del bridge (usa `publicConn`).
    - `frap-db.js` (agentes) es siempre solo lectura, sin flags para escribir.
+   - `frap-db-crear.js` (agentes) es una puerta aparte que **solo crea** una conexión nueva, **sin contraseña** (no tiene opción de clave ni de edición): agrega un bloque al final de `databases.env` sin tocar lo existente, rechaza nombres o ids repetidos y la deja con «Uso por IA» apagado y «Solo lectura» activado salvo `--ia` / `--escritura-ui`. La contraseña la escribe la persona en la UI. Cualquier cambio necesita un test en `tests/db.test.js`.
    - No debilites `assertReadOnly` ni las capas del motor: cualquier cambio necesita un test en `tests/db.test.js`.
 7. **SSH**: contraseñas solo en `FRAP_HOME/ssh.env` (0600) y se entregan a `ssh` por askpass, nunca en argv ni en el entorno de la terminal. Host y usuario se validan (nada que empiece por `-`) y van tras `--`. `frap-ssh.js` solo ve servidores con `ENABLED=1` y `AI=1`. Cambios aquí necesitan test en `tests/ssh.test.js`.
 8. **WordPress**: los tokens solo viven en `FRAP_HOME/wordpress.env` (0600): nunca en la UI (usa `publicSite`) ni en la salida de `frap-wp.js`, que solo ve sitios con `ENABLED=1` y `AI=1`. Los permisos los decide el token en el sitio (plugin `frap-wordpress`, por defecto solo lectura). El plugin y el cliente (`bridge/wordpress.js`) cambian juntos; el plugin tiene su propio `AGENTS.md` y `npm run check`.
@@ -54,6 +55,7 @@ bridge/ws.js           WebSocket RFC 6455 mínimo (servidor + cliente para tests
 bridge/frap_pty.py     sesión PTY persistente (Python stdlib, desligada del bridge, socket Unix). NO renombrar a pty.py: tapa el módulo stdlib
 bridge/db.js           conexiones de BD (.env), clasificador de solo lectura, ejecución vía mysql/psql/sqlite3
 bridge/frap-db.js      CLI de SOLO LECTURA para agentes (lo usa la skill frap-db)
+bridge/frap-db-crear.js CLI para agentes que SOLO CREA una conexión de BD sin contraseña (no edita ni borra)
 bridge/ssh.js          servidores SSH (.env), argumentos de ssh, askpass, ejecución remota
 bridge/frap-ssh.js     CLI para agentes: comandos en servidores con "Uso por IA" (skill frap-ssh)
 bridge/frap-askpass.js SSH_ASKPASS: entrega la contraseña del .env a ssh

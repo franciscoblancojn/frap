@@ -301,3 +301,87 @@ test('.env: ENABLED/AI faltantes valen 1 (conexiones viejas) y 0/false/off los a
   const byId = Object.fromEntries(db.loadConnections(env).map((c) => [c.id, [c.enabled, c.ai]]));
   assert.deepEqual(byId, { a: [true, true], b: [false, false], c: [true, false] });
 });
+
+// ------------------------------------------------------------------ crear conexión (solo crear)
+test('appendConnection: agrega sin tocar lo existente, sin contraseña, y rechaza duplicados', () => {
+  const env = path.join(root, 'crear', 'databases.env');
+  db.saveConnections(env, [
+    { id: 'uno', name: 'Uno', engine: 'mysql', host: 'h1', port: '3306', user: 'u1', password: 'clave-uno-secreta', database: 'd1', uiWrite: false },
+  ]);
+  const antes = fs.readFileSync(env, 'utf8');
+  const id = db.appendConnection(env, { name: 'A-devqa-prueba', host: '192.168.0.132', user: 'A-devqa-prueba', database: 'mi_base' });
+  assert.equal(id, 'a_devqa_prueba');
+  const despues = fs.readFileSync(env, 'utf8');
+  assert.ok(despues.startsWith(antes), 'lo que ya existía queda idéntico, byte a byte');
+  assert.equal(fs.statSync(env).mode & 0o777, 0o600);
+  const conns = db.loadConnections(env);
+  assert.equal(conns.length, 2);
+  const nueva = conns.find((c) => c.id === id);
+  assert.equal(nueva.password, '');
+  assert.equal(nueva.port, '3306');
+  assert.equal(nueva.ai, false, 'Uso por IA apagado por defecto');
+  assert.equal(nueva.uiWrite, false);
+  assert.equal(nueva.enabled, true);
+  assert.equal(conns.find((c) => c.id === 'uno').password, 'clave-uno-secreta');
+  // duplicados: por nombre (sin distinguir mayúsculas) y por id; no se edita nada
+  assert.throws(() => db.appendConnection(env, { name: 'a-devqa-PRUEBA', host: 'x', user: 'u', database: 'd' }), /ya existe/);
+  assert.throws(() => db.appendConnection(env, { name: 'A devqa prueba', host: 'x', user: 'u', database: 'd' }), /ya existe/);
+  assert.equal(fs.readFileSync(env, 'utf8'), despues);
+});
+
+test('appendConnection: valida host, usuario, base, puerto y motor', () => {
+  const env = path.join(root, 'crear2', 'databases.env');
+  const base = { name: 'X', host: 'h', user: 'u', database: 'd' };
+  for (const mala of [{ host: '-oProxyCommand=x' }, { host: 'a b' }, { user: 'u;drop' }, { database: '$(x)' }, { port: '33x6' }, { engine: 'oracle' }, { name: '' }, { host: '' }]) {
+    assert.throws(() => db.appendConnection(env, { ...base, ...mala }), Error, JSON.stringify(mala));
+  }
+  assert.equal(fs.existsSync(env), false, 'si todo falla no se crea el archivo');
+  assert.equal(db.appendConnection(env, { ...base, ai: true, uiWrite: true }), 'x');
+  const c = db.loadConnections(env)[0];
+  assert.equal(c.ai, true);
+  assert.equal(c.uiWrite, true);
+});
+
+test('CLI frap-db-crear: crea sin contraseña y no acepta clave ni edición', () => {
+  const home = path.join(root, 'crear3');
+  const cli = (...args) => spawnSync(process.execPath, [path.join(__dirname, '..', 'bridge', 'frap-db-crear.js'), ...args], {
+    encoding: 'utf8', env: { ...process.env, FRAP_HOME: home, FRAP_DB_ENV: '' },
+  });
+  const ok = cli('--nombre', 'Prueba CLI', '--host', '10.0.0.5', '--usuario', 'usr', '--base', 'bd1');
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /Contraseña: vacía/);
+  assert.match(ok.stdout, /Uso por IA: apagado/);
+  const conns = db.loadConnections(path.join(home, 'databases.env'));
+  assert.equal(conns.length, 1);
+  assert.equal(conns[0].password, '');
+  for (const flag of ['--clave', '--password', '--contraseña', '--editar', '--borrar']) {
+    const r = cli('--nombre', 'Otra', '--host', 'h', '--usuario', 'u', '--base', 'd', flag, 'x');
+    assert.notEqual(r.status, 0, flag);
+    assert.match(r.stderr, /solo crea/);
+  }
+  const dup = cli('--nombre', 'Prueba CLI', '--host', 'h', '--usuario', 'u', '--base', 'd');
+  assert.notEqual(dup.status, 0);
+  assert.match(dup.stderr, /ya existe/);
+  assert.equal(db.loadConnections(path.join(home, 'databases.env')).length, 1);
+});
+
+test('assertSafeWrite: SET de sesión solo en MySQL y solo variables inofensivas', () => {
+  const ok = [
+    'SET FOREIGN_KEY_CHECKS=0', 'SET FOREIGN_KEY_CHECKS = 1;', 'set session unique_checks=0', "SET sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE'",
+    'SET NAMES utf8mb4', 'SET NAMES utf8mb4 COLLATE utf8mb4_general_ci', 'SET CHARACTER SET utf8', "SET time_zone = '-05:00'", 'SET SQL_NOTES=0',
+    'SET FOREIGN_KEY_CHECKS=0;\nCREATE TABLE t (a INT);\nSET FOREIGN_KEY_CHECKS=1',
+  ];
+  for (const sql of ok) assert.doesNotThrow(() => db.assertSafeWrite(sql, 'mysql'), sql);
+  const bad = [
+    'SET GLOBAL max_connections = 1', 'SET PERSIST sql_mode = 1', "SET PASSWORD = 'x'", "SET PASSWORD FOR root@localhost = 'x'", 'SET ROLE admin',
+    'SET @x = 1', 'SET sql_log_bin = 0', 'SET autocommit = 0', 'SET GLOBAL FOREIGN_KEY_CHECKS = 0', 'SET @@global.sql_mode = 1',
+    'SET FOREIGN_KEY_CHECKS=0, sql_log_bin=0', 'SET FOREIGN_KEY_CHECKS=(SELECT 1)', "SET sql_mode = ''; DELETE FROM t", 'SET TRANSACTION READ WRITE',
+    "SET sql_mode = 'a' || (DELETE)", 'SET NAMES utf8; DROP TABLE t', 'SET NAMES x y',
+  ];
+  for (const sql of bad) assert.throws(() => db.assertSafeWrite(sql, 'mysql'), /Escritura/, sql);
+  // otros motores no cambian
+  assert.throws(() => db.assertSafeWrite('SET FOREIGN_KEY_CHECKS=0', 'postgres'), /Escritura/);
+  assert.throws(() => db.assertSafeWrite('SET FOREIGN_KEY_CHECKS=0', 'sqlite'), /Escritura/);
+  // la conexión de solo lectura sigue rechazando SET
+  assert.throws(() => db.assertReadOnly('SET FOREIGN_KEY_CHECKS=0', 'mysql'), /Solo lectura/);
+});

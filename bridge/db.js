@@ -79,8 +79,28 @@ function loadConnections(envFile) {
   }));
 }
 
-function saveConnections(envFile, conns, cliPath) {
-  const lines = [
+function connBlock(c) {
+  const p = `FRAP_DB_${c.id.toUpperCase()}_`;
+  const lines = [];
+  lines.push(`# --- ${c.name} (${c.engine}) — id: ${c.id}`);
+  lines.push(`${p}NAME=${quoteEnvValue(c.name)}`);
+  lines.push(`${p}ENGINE=${c.engine}`);
+  if (c.engine !== 'sqlite') {
+    lines.push(`${p}HOST=${quoteEnvValue(c.host)}`);
+    lines.push(`${p}PORT=${quoteEnvValue(c.port)}`);
+    lines.push(`${p}USER=${quoteEnvValue(c.user)}`);
+    lines.push(`${p}PASSWORD=${quoteEnvValue(c.password)}`);
+  }
+  lines.push(`${p}DATABASE=${quoteEnvValue(c.database)}`);
+  lines.push(`${p}UI_WRITE=${c.uiWrite ? 1 : 0}`);
+  lines.push(`${p}ENABLED=${c.enabled === false ? 0 : 1}`);
+  lines.push(`${p}AI=${c.ai === false ? 0 : 1}`);
+  lines.push('');
+  return lines;
+}
+
+function envHeader(cliPath) {
+  return [
     '# FRAP — conexiones a bases de datos.',
     '# Se gestiona desde FRAP (panel "Bases de datos"); se puede editar a mano.',
     '# Los agentes (claude, codex, opencode) usan SOLO EN LECTURA las que tienen ENABLED=1 y AI=1, a través de:',
@@ -88,28 +108,63 @@ function saveConnections(envFile, conns, cliPath) {
     '# Contiene contraseñas: no lo subas a git ni lo compartas.',
     '',
   ];
-  for (const c of conns) {
-    const p = `FRAP_DB_${c.id.toUpperCase()}_`;
-    lines.push(`# --- ${c.name} (${c.engine}) — id: ${c.id}`);
-    lines.push(`${p}NAME=${quoteEnvValue(c.name)}`);
-    lines.push(`${p}ENGINE=${c.engine}`);
-    if (c.engine !== 'sqlite') {
-      lines.push(`${p}HOST=${quoteEnvValue(c.host)}`);
-      lines.push(`${p}PORT=${quoteEnvValue(c.port)}`);
-      lines.push(`${p}USER=${quoteEnvValue(c.user)}`);
-      lines.push(`${p}PASSWORD=${quoteEnvValue(c.password)}`);
-    }
-    lines.push(`${p}DATABASE=${quoteEnvValue(c.database)}`);
-    lines.push(`${p}UI_WRITE=${c.uiWrite ? 1 : 0}`);
-    lines.push(`${p}ENABLED=${c.enabled === false ? 0 : 1}`);
-    lines.push(`${p}AI=${c.ai === false ? 0 : 1}`);
-    lines.push('');
-  }
+}
+
+function saveConnections(envFile, conns, cliPath) {
+  const lines = envHeader(cliPath);
+  for (const c of conns) lines.push(...connBlock(c));
   fs.mkdirSync(path.dirname(envFile), { recursive: true, mode: 0o700 });
   const tmp = `${envFile}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, lines.join('\n'), { mode: 0o600 });
   fs.renameSync(tmp, envFile);
   fs.chmodSync(envFile, 0o600);
+}
+
+const SAFE_TOKEN = /^[A-Za-z0-9._:@%+\-]+$/;
+
+/**
+ * SOLO CREA: agrega UNA conexión al final del .env, SIN contraseña (la pone la persona en la UI).
+ * No edita ni reescribe nada de lo que ya existe: el contenido previo se conserva byte a byte.
+ * Rechaza (lanza Error) si el nombre o el id ya existen. `ai` y `uiWrite` valen false si no se indican.
+ * Devuelve el id creado.
+ */
+function appendConnection(envFile, input, cliPath) {
+  const name = String(input.name || '').trim();
+  if (!name || /[\x00-\x1f]/.test(name)) throw new Error('falta el nombre (sin caracteres de control)');
+  const engine = input.engine || 'mysql';
+  if (!ENGINES[engine]) throw new Error(`motor no soportado: ${engine}`);
+  const c = {
+    name, engine,
+    host: String(input.host || ''), port: String(input.port || ''), user: String(input.user || ''),
+    password: '',
+    database: String(input.database || ''),
+    uiWrite: input.uiWrite === true, enabled: input.enabled !== false, ai: input.ai === true,
+  };
+  if (engine === 'sqlite') {
+    if (!c.database) throw new Error('falta la ruta del archivo SQLite');
+  } else {
+    for (const [k, v] of [['host', c.host], ['usuario', c.user], ['base', c.database]]) {
+      if (!v) throw new Error(`falta ${k}`);
+      if (!SAFE_TOKEN.test(v) || v.startsWith('-')) throw new Error(`${k} con caracteres no permitidos`);
+    }
+    if (c.port && !/^\d{1,5}$/.test(c.port)) throw new Error('puerto inválido');
+    if (!c.port) c.port = String(ENGINES[engine].port);
+  }
+  const existing = loadConnections(envFile);
+  if (existing.some((e) => e.name.toLowerCase() === name.toLowerCase())) throw new Error(`ya existe una conexión llamada "${name}": no se edita`);
+  const id = slugify(name, new Set());
+  if (existing.some((e) => e.id === id)) throw new Error(`ya existe la conexión con id "${id}": no se edita`);
+  c.id = id;
+
+  let prev = '';
+  try { prev = fs.readFileSync(envFile, 'utf8'); } catch (_) { prev = envHeader(cliPath).join('\n') + '\n'; }
+  if (prev && !prev.endsWith('\n')) prev += '\n';
+  fs.mkdirSync(path.dirname(envFile), { recursive: true, mode: 0o700 });
+  const tmp = `${envFile}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, prev + connBlock(c).join('\n') + '\n', { mode: 0o600 });
+  fs.renameSync(tmp, envFile);
+  fs.chmodSync(envFile, 0o600);
+  return id;
 }
 
 function slugify(name, taken) {
@@ -237,6 +292,14 @@ function assertReadOnly(sql, engine) {
 // Clasificador de escritura sin eliminaciones (conexiones con "Solo lectura" desactivado)
 // ---------------------------------------------------------------------------
 const WR_START = ['INSERT', 'UPDATE', 'CREATE', 'ALTER'];
+// SET de sesión (solo MySQL/MariaDB): variables que no cambian el servidor ni eliminan datos, de a UNA por sentencia
+// y con valor simple. Ni GLOBAL/PERSIST, ni PASSWORD/ROLE/TRANSACTION, ni variables de usuario (@x), ni sql_log_bin.
+const WR_SET_VARS = 'FOREIGN_KEY_CHECKS|UNIQUE_CHECKS|SQL_NOTES|SQL_WARNINGS|SQL_MODE|SQL_SAFE_UPDATES|SQL_BIG_SELECTS|TIME_ZONE|LOCK_WAIT_TIMEOUT|INNODB_LOCK_WAIT_TIMEOUT|MAX_STATEMENT_TIME|SQL_QUOTE_SHOW_CREATE|GROUP_CONCAT_MAX_LEN';
+const WR_SET_VAR = new RegExp(`^\\s*SET\\s+(?:SESSION\\s+)?(?:${WR_SET_VARS})\\s*=\\s*(?:-?\\d+|ON|OFF|TRUE|FALSE|DEFAULT|'[A-Za-z0-9_,+:/ \\-]*')\\s*;?\\s*$`, 'i');
+const WR_SET_NAMES = /^\s*SET\s+(?:NAMES\s+[A-Za-z0-9_]+(?:\s+COLLATE\s+[A-Za-z0-9_]+)?|CHARACTER\s+SET\s+[A-Za-z0-9_]+)\s*;?\s*$/i;
+function isSafeSessionSet(text, engine) {
+  return engine === 'mysql' && (WR_SET_VAR.test(text) || WR_SET_NAMES.test(text));
+}
 // eliminaciones (incluye ALTER … DROP COLUMN, DROP/TRUNCATE PARTITION, DISCARD TABLESPACE, REPLACE INTO)
 const WR_DELETE = /\b(DELETE|DROP|TRUNCATE|DISCARD|PURGE)\b/i;
 // escribir archivos en el servidor (… INTO OUTFILE). CALL, LOAD, COPY, GRANT… no están en WR_START.
@@ -251,7 +314,7 @@ const WR_ROUTINES = /^\s*(?:CREATE|ALTER)\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\s*=\s
 function assertSafeWrite(sql, engine) {
   const stmts = splitSql(String(sql || ''), engine);
   if (!stmts.length) throw new Error('Consulta vacía');
-  for (const { masked } of stmts) {
+  for (const { masked, text } of stmts) {
     if (engine !== 'sqlite' && masked.includes('\\')) throw new Error('Escritura: no se permiten metacomandos con "\\" fuera de literales');
     if (engine === 'sqlite' && /^\s*\./m.test(masked)) throw new Error('Escritura: no se permiten comandos "." de sqlite3');
     const kw = ((masked.match(/^[\s(]*([A-Za-z]+)/) || [])[1] || '').toUpperCase();
@@ -259,8 +322,9 @@ function assertSafeWrite(sql, engine) {
       try { assertReadOnly(masked, engine); } catch (e) { throw new Error(e.message.replace(/^Solo lectura:/, 'Escritura:')); }
       continue;
     }
+    if (kw === 'SET' && isSafeSessionSet(text, engine)) continue;
     if (!WR_START.includes(kw)) {
-      throw new Error(`Escritura: "${kw || '?'}" no está permitido. Usa ${WR_START.join(', ')} (o una lectura).`);
+      throw new Error(`Escritura: "${kw || '?'}" no está permitido. Usa ${WR_START.join(', ')}, SET de sesión permitido (FOREIGN_KEY_CHECKS, SQL_MODE, NAMES…) o una lectura.`);
     }
     // "ON DELETE CASCADE/SET NULL…" de una clave foránea no elimina nada al crearla
     const del = masked.replace(/\bON\s+DELETE\b/gi, ' ').match(WR_DELETE);
@@ -523,7 +587,7 @@ function describeSql(engine, table) {
 
 module.exports = {
   ENGINES, NULL_MARK,
-  loadConnections, saveConnections, slugify, publicConn, parseEnvValue, quoteEnvValue, isOff,
+  loadConnections, saveConnections, appendConnection, slugify, publicConn, parseEnvValue, quoteEnvValue, isOff,
   splitSql, assertReadOnly, assertSafeWrite, parseCsv, parseMysqlXml, connectionHint,
   runQuery, tablesSql, describeSql,
 };

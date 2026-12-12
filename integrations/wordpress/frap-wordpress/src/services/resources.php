@@ -115,13 +115,15 @@ class FRAPWP_RESOURCES
             'plugins' => ['label' => 'Plugins (lista)', 'route' => '/wp/v2/plugins', 'actions' => ['read'], 'read' => true, 'list_only' => true],
             'products' => ['label' => 'Productos', 'route' => '/wc/v3/products', 'actions' => self::ACTIONS, 'read' => true, 'woo' => true, 'sub' => ['variations']],
             'product_categories' => ['label' => 'Categorías de productos', 'route' => '/wc/v3/products/categories', 'actions' => self::ACTIONS, 'read' => true, 'woo' => true],
+            // Marcas de WooCommerce (núcleo desde 9.6, taxonomía product_brand): solo si la taxonomía existe.
+            'product_brands' => ['label' => 'Marcas de productos', 'route' => '/wc/v3/products/brands', 'actions' => self::ACTIONS, 'read' => true, 'woo' => true, 'taxonomy' => 'product_brand'],
             'coupons' => ['label' => 'Cupones', 'route' => '/wc/v3/coupons', 'actions' => self::ACTIONS, 'read' => true, 'woo' => true],
             'orders' => ['label' => 'Pedidos', 'route' => '/wc/v3/orders', 'actions' => ['read', 'update'], 'read' => false, 'woo' => true, 'personal' => true],
             'customers' => ['label' => 'Clientes', 'route' => '/wc/v3/customers', 'actions' => ['read'], 'read' => false, 'woo' => true, 'personal' => true],
         ];
         $woo = class_exists('WooCommerce');
         foreach ($list as $key => $r) {
-            if (!empty($r['woo']) && !$woo) {
+            if ((!empty($r['woo']) && !$woo) || (!empty($r['taxonomy']) && !taxonomy_exists($r['taxonomy']))) {
                 unset($list[$key]);
             }
         }

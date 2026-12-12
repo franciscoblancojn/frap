@@ -531,6 +531,18 @@
     pane.addEventListener('mousedown', focusSplit);
     pane.addEventListener('focusin', focusSplit);
     term.onData((data) => Bridge.send('session.input', { sid: t.sid, data }));
+    // OSC 52: la propia IA (claude, codex…) copia lo que seleccionas con el ratón mandando este escape; xterm no lo
+    // atiende solo, así que no llegaba al portapapeles. Solo escritura: la consulta («?») se ignora.
+    term.parser.registerOscHandler(52, (data) => {
+      const b64 = String(data).split(';').slice(1).join(';');
+      if (!b64 || b64 === '?' || b64.length > 2000000) return true;
+      try {
+        const bin = atob(b64.replace(/\s/g, ''));
+        const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+        if (text) { copyText(cleanTermText(text)); toast('Copiado', 'ok'); }
+      } catch (_) { /* base64 inválido: se ignora */ }
+      return true;
+    });
     term.onTitleChange((title) => { t.liveTitle = title; renderTabs(); renderProjects(); });
     term.attachCustomKeyEventHandler((e) => {
       // Ctrl+C en una sesión de IA: se bloquean todos sus eventos (keydown y keypress, que xterm también convierte en ^C)
@@ -539,14 +551,14 @@
       if (e.type !== 'keydown') return true;
       if (e.ctrlKey && e.shiftKey && (e.key === 'C' || e.key === 'c')) {
         const sel = term.getSelection();
-        if (sel) copyText(sel);
+        if (sel) { copyText(cleanTermText(sel)); toast('Copiado', 'ok'); }
         e.preventDefault();
         return false;
       }
       // Ctrl+C en una sesión de IA: con texto seleccionado lo copia; si no, pide confirmación (en claude, dos veces cierra la sesión)
       if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'c' || e.key === 'C') && isAgentTerm(t) && t.info.alive !== false) {
         const sel = term.getSelection();
-        if (sel) { copyText(sel); term.clearSelection(); toast('Copiado', 'ok'); e.preventDefault(); return false; }
+        if (sel) { copyText(cleanTermText(sel)); term.clearSelection(); toast('Copiado', 'ok'); e.preventDefault(); return false; }
         if (state.settings.confirmCtrlC !== false) { e.preventDefault(); confirmCtrlC(t); return false; }
       }
       if (isAppShortcut(e)) return false; // lo maneja el listener global
@@ -612,7 +624,7 @@
       if (line.isWrapped && lines.length) lines[lines.length - 1] += text; else lines.push(text);
     }
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    const text = lines.join('\n');
+    const text = cleanTermText(lines.join('\n'));
     if (!text) { toast('La terminal está vacía'); return; }
     copyText(text);
     toast(`Copiadas ${lines.length} línea${lines.length === 1 ? '' : 's'} de la terminal`, 'ok');
@@ -946,6 +958,10 @@
     return true;
   }
 
+  /** Texto de una terminal listo para pegar: espacios duros, de ancho cero y caracteres de control fuera; sin espacios al final de cada línea. */
+  function cleanTermText(s) {
+    return String(s).replace(/[\u00a0\u2007\u202f]/g, ' ').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/[ \t]+$/gm, '');
+  }
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
@@ -2554,7 +2570,7 @@
     const av = activeView();
     if (av) bindView(av);
     const dbActive = !!av && av.kind === 'db';
-    if (dbActive) ensureDbPane();
+    if (dbActive) { ensureDbPane(); requestAnimationFrame(() => dbPane && dbPane.sql.refresh()); }
     const gitActive = !!av && av.kind === 'git';
     if (gitActive) { ensureGitPane(); gitSyncProject(); }
     const sftpActive = !!av && av.kind === 'sftp';
@@ -9816,13 +9832,9 @@
     });
     const run = h('button.primary', { title: 'Ejecutar (Ctrl+Enter). Con texto seleccionado, ejecuta solo la selección.', onclick: () => runDbQuery() }, '▶ Ejecutar');
     const csv = h('button', { title: 'Descargar el resultado como CSV', onclick: exportDbCsv }, '⇩ CSV');
-    const sql = h('textarea.db-sql', { spellcheck: 'false', placeholder: 'SELECT * FROM tabla LIMIT 100;\n\nCtrl+Enter para ejecutar · con texto seleccionado ejecuta solo la selección' });
+    // editor SQL con colores: CodeMirror (el mismo de la vista Código) con el modo SQL del motor; sin CodeMirror, un textarea
+    const sql = dbSqlEditor(() => runDbQuery(), () => { state.db.sql = sql.value; save(); });
     sql.value = state.db.sql || '';
-    sql.addEventListener('input', debounce(() => { state.db.sql = sql.value; save(); }, 400));
-    sql.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runDbQuery(); }
-      else if (e.key === 'Tab') { e.preventDefault(); sql.setRangeText('  ', sql.selectionStart, sql.selectionEnd, 'end'); }
-    });
     const filter = h('input.filter', { placeholder: 'Filtrar tablas…' });
     filter.addEventListener('input', () => {
       const q = filter.value.toLowerCase();
@@ -9830,14 +9842,18 @@
     });
     const tableList = h('div.db-tables');
     const result = h('div.db-result', h('p.muted', 'Los resultados aparecen aquí.'));
+    const loader = h('div.db-loader.hidden', h('span.db-spin'), h('span.db-loader-txt', 'Ejecutando…'));
     const status = h('span.db-status.muted');
+    // arriba el editor, abajo el resultado; entre los dos, una barra que se arrastra para repartir el alto
+    const work = h('div.db-work', sql.el, dbSplitter(() => work, sql), h('div.db-resbox', result, loader));
+    work.style.setProperty('--db-sql-h', `${state.db.sqlH || 32}%`);
     const root = h('div.db-pane.hidden',
       h('div.db-bar', conn, mode, limit, history, h('span.grow'), status, csv, run),
       h('div.db-main',
         h('div.db-side', filter, tableList),
-        h('div.db-work', sql, result)));
+        work));
     $('#term-host').append(root);
-    dbPane = { root, conn, mode, limit, history, run, sql, tableList, filter, result, status, last: null };
+    dbPane = { root, conn, mode, limit, history, run, sql, tableList, filter, result, loader, status, last: null };
     viewPanes.set(bound.db, dbPane);
     renderDbBar();
     loadDbTables();
@@ -9863,6 +9879,7 @@
     history.replaceChildren(h('option', { value: '' }, `🕘 Historial (${state.db.history.length})`),
       ...state.db.history.map((q, i) => h('option', { value: String(i) }, q.replace(/\s+/g, ' ').slice(0, 80))));
     dbPane.run.disabled = !c;
+    dbPane.sql.setEngine(c ? c.engine : '');
   }
 
   async function loadDbTables() {
@@ -9885,7 +9902,7 @@
           save();
           runDbQuery();
         },
-        ondblclick: () => { dbPane.sql.setRangeText(quoteIdent(c.engine, t.name), dbPane.sql.selectionStart, dbPane.sql.selectionEnd, 'end'); dbPane.sql.focus(); },
+        ondblclick: () => { dbPane.sql.insert(quoteIdent(c.engine, t.name)); dbPane.sql.focus(); },
       }, `${t.view ? '◫' : '▦'} ${t.name}`)) : [h('p.muted', 'Sin tablas.')]));
       pane.filter.dispatchEvent(new Event('input'));
     } catch (e) { list.replaceChildren(h('p.muted', { style: 'color:var(--err)' }, e.message)); }
@@ -9896,10 +9913,13 @@
     const st = state.db; // la consulta sigue en su vista aunque se cambie de proyecto mientras corre
     const c = dbConnById(st.connId);
     if (!c) { toast('Elige una conexión', 'err'); return; }
-    const { selectionStart: a, selectionEnd: b } = p.sql;
-    const sql = (a !== b ? p.sql.value.slice(a, b) : p.sql.value).trim();
+    const sel = p.sql.selected();
+    const sql = (sel || p.sql.value).trim();
     if (!sql) { toast('Escribe una consulta', 'err'); return; }
     p.run.disabled = true;
+    p.run.classList.add('loading');
+    p.run.replaceChildren(h('span.db-spin'), ' Ejecutando…');
+    p.loader.classList.remove('hidden');
     p.status.textContent = 'Ejecutando…';
     p.result.classList.add('running');
     try {
@@ -9915,8 +9935,7 @@
         p.status.textContent = 'Esperando confirmación…';
         if (!(await confirmBox(`¿Ejecutar esta escritura en "${c.name}"?`, sql.length > 400 ? sql.slice(0, 400) + '…' : sql))) {
           p.status.textContent = 'Cancelado';
-          p.result.classList.remove('running');
-          p.run.disabled = false;
+          dbRunDone(p);
           return;
         }
         p.status.textContent = 'Ejecutando…';
@@ -9933,8 +9952,77 @@
       p.result.replaceChildren(h('pre.db-error', e.message));
       p.status.textContent = 'Error';
     }
+    dbRunDone(p);
+  }
+  /** Quita los indicadores de «ejecutando»: botón, centro del resultado y estado. */
+  function dbRunDone(p) {
     p.result.classList.remove('running');
+    p.loader.classList.add('hidden');
+    p.run.classList.remove('loading');
+    p.run.replaceChildren('▶ Ejecutar');
     p.run.disabled = false;
+  }
+
+  /** Editor SQL de la vista DB: misma interfaz con CodeMirror o con un textarea de respaldo. */
+  function dbSqlEditor(onRun, onChange) {
+    const el = h('div.db-editor');
+    let cm = null;
+    let ta = null;
+    if (hasCM()) {
+      cm = CodeMirror(el, {
+        value: '', mode: 'text/x-mysql', theme: 'frap', lineNumbers: true, indentUnit: 2, tabSize: 2, indentWithTabs: false,
+        lineWrapping: true, matchBrackets: true, autoCloseBrackets: true, styleActiveLine: true, dragDrop: false,
+        extraKeys: { 'Ctrl-Enter': onRun, 'Cmd-Enter': onRun, Tab: (c) => c.replaceSelection('  ', 'end') },
+      });
+      cm.on('change', debounce(onChange, 400));
+    } else {
+      ta = h('textarea.db-sql', { spellcheck: 'false', placeholder: 'SELECT * FROM tabla LIMIT 100;\n\nCtrl+Enter para ejecutar · con texto seleccionado ejecuta solo la selección' });
+      ta.addEventListener('input', debounce(onChange, 400));
+      ta.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); onRun(); }
+        else if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); }
+      });
+      el.append(ta);
+    }
+    return {
+      el,
+      get value() { return cm ? cm.getValue() : ta.value; },
+      set value(v) { if (cm) cm.setValue(v); else ta.value = v; },
+      selected() { return cm ? cm.getSelection() : ta.value.slice(ta.selectionStart, ta.selectionEnd); },
+      insert(t) { if (cm) cm.replaceSelection(t, 'end'); else ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, 'end'); },
+      focus() { if (cm) cm.focus(); else ta.focus(); },
+      refresh() { if (cm) cm.refresh(); },
+      setEngine(engine) { if (cm) cm.setOption('mode', engine === 'postgres' ? 'text/x-pgsql' : engine === 'sqlite' ? 'text/x-sqlite' : 'text/x-mysql'); },
+    };
+  }
+
+  /** Barra entre el editor y el resultado: se arrastra para repartir el alto (doble clic: 32 %); al pasar el ratón muestra un ícono. */
+  function dbSplitter(getWork, sql) {
+    const grip = h('span.db-split-grip', '⇕');
+    const bar = h('div.db-split', { title: 'Arrastra para cambiar el tamaño del editor y del resultado · doble clic: restablecer', role: 'separator', 'aria-orientation': 'horizontal' }, grip);
+    const setPct = (pct) => { getWork().style.setProperty('--db-sql-h', `${pct}%`); state.db.sqlH = pct; sql.refresh(); };
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      bar.setPointerCapture(e.pointerId);
+      bar.classList.add('drag');
+      document.body.classList.add('split-dragging-row');
+      const rect = getWork().getBoundingClientRect();
+      const move = (ev) => setPct(Math.round(Math.min(85, Math.max(8, ((ev.clientY - rect.top) / rect.height) * 100))));
+      const up = () => {
+        bar.removeEventListener('pointermove', move);
+        bar.removeEventListener('pointerup', up);
+        bar.removeEventListener('pointercancel', up);
+        bar.classList.remove('drag');
+        document.body.classList.remove('split-dragging-row');
+        save();
+      };
+      bar.addEventListener('pointermove', move);
+      bar.addEventListener('pointerup', up);
+      bar.addEventListener('pointercancel', up);
+    });
+    bar.addEventListener('dblclick', () => { setPct(32); save(); });
+    return bar;
   }
 
   function renderDbResult(r, p = dbPane) {

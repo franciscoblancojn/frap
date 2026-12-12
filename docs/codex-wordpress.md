@@ -42,7 +42,7 @@ $WP delete <recurso>/<id> [force=true]         # a la papelera (force=true borra
 ```
 
 Recursos: posts, pages, media, categories, tags, comments, users, plugins y, con WooCommerce, products
-(y products/<id>/variations), product_categories, coupons, orders, customers. `info` dice cuáles existen y qué
+(y products/<id>/variations), product_categories, product_brands (marcas), coupons, orders, customers. `info` dice cuáles existen y qué
 acciones permite el token en cada uno.
 
 Al listar: `search=…`, `per_page=20`, `page=2`, `status=draft`, `_fields=id,title,link` (pide solo los campos que
