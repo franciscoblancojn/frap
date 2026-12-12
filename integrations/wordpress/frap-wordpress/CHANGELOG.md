@@ -1,6 +1,6 @@
 # Changelog
 
-## [Sin publicar]
+## [1.3.0] - 2026-12-11
 
 ### Añadido
 - Recurso **Marcas de productos** (`product_brands` → `/wc/v3/products/brands`): ver, crear, editar y eliminar marcas (nombre, slug, descripción, imagen) con permisos por acción como los demás. Solo aparece si existe la taxonomía `product_brand` (WooCommerce 9.6+). Los tokens existentes lo tienen apagado hasta que se marque en Tokens.
