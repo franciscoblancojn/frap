@@ -576,6 +576,131 @@ test('todos.*: pendientes en local/pendientes, orden por dependencias y priorida
   assert.ok(!fs.existsSync(skill));
 });
 
+test('proyectos.*: título, ícono, carpeta, repos, personas y sesiones; la IA asigna su sesión y personas con frap-proyecto', async () => {
+  const ana = await client.call('team.save', { person: { name: 'Ana Proyecto', role: 'Desarrollador', descripcion: 'privada' } });
+  const p1 = await client.call('proyectos.save', { proyecto: { title: 'Tienda Norte', icon: '🛍️', descripcion: 'E-commerce del cliente norte', carpetas: ['~/Work/norte/', '~/Work/norte/', '/srv/norte'], repos: ['git@github.com:x/norte.git', { url: 'git@github.com:x/norte.git', nota: 'repetido' }, { url: 'git@github.com:x/api.git', nota: 'API' }] } });
+  assert.equal(p1.id, 'tienda-norte');
+  assert.equal(p1.carpetas.length, 2, 'sin carpetas repetidas');
+  assert.ok(p1.carpetas[0].startsWith('/') && p1.carpetas[0].endsWith('/Work/norte') && !p1.carpetas[0].includes('~'), '~ se expande y se quita la / final');
+  assert.equal(p1.carpetas[1], '/srv/norte');
+  assert.equal(p1.carpeta, undefined, 'ya no hay una sola carpeta');
+  // compatibilidad: `carpeta` (texto) sigue entrando como lista de una
+  assert.deepEqual((await client.call('proyectos.save', { proyecto: { title: 'Viejo', carpeta: '/srv/viejo/' } })).carpetas, ['/srv/viejo']);
+  await client.call('proyectos.delete', { id: 'viejo' });
+  // servidores SSH por entorno: deben existir en FRAP; el tipo se normaliza; sin repetir (servidor + tipo)
+  const srv = await client.call('ssh.save', { host: { name: 'Servidor QA Norte', host: '10.0.0.5', user: 'dev' } });
+  const conSrv = await client.call('proyectos.save', { proyecto: { id: p1.id, servidores: [{ ssh: srv.id, tipo: 'QA', nota: 'rama qa' }, { ssh: srv.id, tipo: 'qa' }, { ssh: srv.id, tipo: 'Producción' }] } });
+  assert.deepEqual(conSrv.servidores.map((x) => [x.ssh, x.tipo, x.name]), [[srv.id, 'qa', 'Servidor QA Norte'], [srv.id, 'produccion', 'Servidor QA Norte']]);
+  await assert.rejects(client.call('proyectos.save', { proyecto: { id: p1.id, servidores: [{ ssh: 'fantasma', tipo: 'qa' }] } }), /No existe el servidor SSH/);
+  await assert.rejects(client.call('proyectos.save', { proyecto: { id: p1.id, servidores: [{ ssh: srv.id, tipo: 'cielo' }] } }), /Tipo de servidor inválido/);
+  assert.equal((await client.call('proyectos.save', { proyecto: { id: p1.id, descripcion: 'otra' } })).servidores.length, 2, 'editar otra cosa no toca los servidores');
+  assert.deepEqual(p1.repos.map((r) => r.url), ['git@github.com:x/norte.git', 'git@github.com:x/api.git'], 'sin repositorios repetidos');
+  const p2 = await client.call('proyectos.save', { proyecto: { title: 'Tienda Sur' } });
+  await assert.rejects(client.call('proyectos.save', { proyecto: { title: '  ' } }), /obligatorio/);
+  await assert.rejects(client.call('proyectos.save', { proyecto: { title: 'Fantasma', people: ['nadie'] } }), /No existe la persona/);
+  await assert.rejects(client.call('proyectos.save', { proyecto: { id: 'no-existe', title: 'x' } }), /No existe el proyecto/);
+
+  // la IA, desde su sesión: asigna la sesión y a una persona, agrega un repo y lee su contexto
+  const cli = path.join(__dirname, '..', 'bridge', 'frap-proyecto.js');
+  const env = { ...process.env, FRAP_LOCAL: path.join(root, 'local'), FRAP_HOME: path.join(root, 'cfg') };
+  const run = (...args) => new Promise((resolve) => require('child_process').execFile(process.execPath, [cli, ...args], { env }, (err, so, se) => resolve({ code: err ? 1 : 0, out: so, err: se })));
+  assert.match((await run('show', 'tienda')).err, /No hay un proyecto «tienda»/, 'un texto parcial que cabe en dos títulos no se adivina');
+  const script = '"$0" "$1" asignar "Tienda Sur" && "$0" "$1" asignar "Tienda Norte" ; "$0" "$1" persona "Tienda Norte" Ana && "$0" "$1" repo "Tienda Norte" git@github.com:x/web.git --nota Web && "$0" "$1" persona "Tienda Norte" Nadie ; "$0" "$1" contexto';
+  let r = await run('carpeta', 'Tienda Norte', '/srv/norte-api');
+  assert.match(r.out, /Carpeta agregada .*\(3 en total\)/);
+  r = await run('carpeta', 'Tienda Norte', '/srv/norte-api', '--quitar');
+  assert.match(r.out, /quitada .*\(2 en total\)/);
+  r = await run('servidor', 'Tienda Norte', 'Servidor QA Norte', '--tipo', 'pruebas', '--nota', 'rama develop');
+  assert.match(r.out, /Servidor QA Norte \(Pruebas\) asignado a/);
+  assert.match((await run('servidor', 'Tienda Norte', 'Servidor QA Norte')).err, /Falta --tipo/);
+  assert.match((await run('servidor', 'Tienda Norte', 'No Existe', '--tipo', 'qa')).err, /No hay un servidor SSH «No Existe»/);
+  r = await run('show', 'Tienda Norte');
+  assert.match(r.out, /Carpetas:\n  - .*\/Work\/norte\n  - \/srv\/norte/);
+  assert.match(r.out, /Servidores SSH:\n  - Servidor QA Norte \[QA\] — rama qa\n  - Servidor QA Norte \[Producción\]\n  - Servidor QA Norte \[Pruebas\] — rama develop/);
+  r = await run('servidor', 'Tienda Norte', 'Servidor QA Norte', '--tipo', 'pruebas', '--quitar');
+  assert.match(r.out, /quitado de/);
+  const s = await client.call('session.create', { cwd: root, cmd: ['sh', '-c', script, process.execPath, cli], meta: { kind: 'claude', title: 'sesión norte', icon: '🛍️' } });
+  const out = await client.waitOutput(s.sid, /Sesiones de IA:\s*\n\s*- /);
+  assert.match(out, /asignada al proyecto 🛍️ Tienda Norte/);
+  assert.match(out, /ya no está en «Tienda Sur»/, 'una sesión pertenece a un solo proyecto');
+  assert.match(out, /Ana Proyecto asignada a/);
+  assert.match(out, /agregado a .*\(3 en total\)/);
+  assert.match(out, /No hay nadie llamado «Nadie»/);
+  assert.match(out, /Proyecto asignado a esta sesión:/);
+  assert.match(out, /Ana Proyecto — Desarrollador/, 'el contexto trae las personas con su rol');
+  assert.ok(!out.includes('privada'), 'la descripción privada de la persona no sale en el contexto');
+  const l = (await client.call('proyectos.list')).proyectos;
+  const norte = l.find((x) => x.id === 'tienda-norte');
+  assert.deepEqual(norte.people, [ana.id]);
+  assert.equal(norte.sessions[0].sid, s.sid);
+  assert.equal(norte.sessions[0].title, 'sesión norte');
+  assert.deepEqual(l.find((x) => x.id === p2.id).sessions, []);
+  // borrar a la persona del equipo la quita de los proyectos
+  await client.call('team.delete', { id: ana.id });
+  assert.deepEqual((await client.call('proyectos.list')).proyectos.find((x) => x.id === 'tienda-norte').people, []);
+  // importar: mismo id se reemplaza; personas desconocidas se descartan
+  const im = await client.call('proyectos.import', { proyectos: [{ id: 'tienda-sur', title: 'Tienda Sur v2', people: ['nadie'], repos: ['a'] }, { title: 'Otro' }] });
+  assert.deepEqual(im, { added: 1, replaced: 1 });
+  assert.equal((await client.call('proyectos.list')).proyectos.find((x) => x.id === 'tienda-sur').title, 'Tienda Sur v2');
+  assert.ok(fs.existsSync(path.join(root, 'local', 'proyectos', 'proyectos.json')));
+  await client.call('ssh.delete', { id: srv.id }); // el test de SSH espera empezar sin servidores
+  await client.call('proyectos.delete', { id: 'tienda-norte' });
+  // skill
+  const skill = path.join(root, '.claude', 'skills', 'frap-proyectos', 'SKILL.md');
+  assert.equal((await client.call('proyectos.setSkill', { on: true })).changed.length, 2);
+  assert.match(fs.readFileSync(skill, 'utf8'), /frap-proyecto\.js contexto/);
+  await client.call('proyectos.setSkill', { on: false });
+  assert.ok(!fs.existsSync(skill));
+  await client.call('session.kill', { sid: s.sid }).catch(() => {});
+});
+
+test('conexiones.*: modelo interno de Proyectos: proyecto → proyecto o issue, con título y descripción; frap-proyecto conectar', async () => {
+  const front = await client.call('proyectos.save', { proyecto: { title: 'Front Web' } });
+  const api = await client.call('proyectos.save', { proyecto: { title: 'API Auth' } });
+  const c1 = await client.call('conexiones.save', { conexion: { from: front.id, to: { type: 'proyecto', id: api.id }, title: 'Integración', descripcion: 'el front consume /auth' } });
+  assert.equal(c1.id, 1 + Math.max(0, ...(await client.call('conexiones.list')).conexiones.filter((c) => c !== c1 && c.id !== c1.id).map((c) => c.id)));
+  const c2 = await client.call('conexiones.save', { conexion: { from: front.id, to: { type: 'issue', id: 'ave-303' }, title: 'Origen' } });
+  assert.deepEqual(c2.to, { type: 'issue', id: 'AVE-303' }, 'el id de la issue se normaliza');
+  await assert.rejects(client.call('conexiones.save', { conexion: { from: front.id, to: { type: 'proyecto', id: front.id }, title: 'x' } }), /consigo mismo/);
+  await assert.rejects(client.call('conexiones.save', { conexion: { from: front.id, to: { type: 'proyecto', id: 'nadie' }, title: 'x' } }), /No existe el proyecto destino/);
+  await assert.rejects(client.call('conexiones.save', { conexion: { from: 'nadie', to: { type: 'issue', id: 'AVE-1' }, title: 'x' } }), /No existe el proyecto origen/);
+  await assert.rejects(client.call('conexiones.save', { conexion: { from: front.id, to: { type: 'issue', id: 'rara' }, title: 'x' } }), /Identificador de issue inválido/);
+  await assert.rejects(client.call('conexiones.save', { conexion: { from: front.id, to: { type: 'cosa', id: 'x' }, title: 'x' } }), /Tipo de destino inválido/);
+  await assert.rejects(client.call('conexiones.save', { conexion: { from: front.id, to: { type: 'proyecto', id: api.id }, title: ' ' } }), /obligatorio/);
+  await assert.rejects(client.call('conexiones.save', { conexion: { from: front.id, to: { type: 'proyecto', id: api.id }, title: 'integración' } }), /Ya existe esa conexión/);
+  const edited = await client.call('conexiones.save', { conexion: { id: c1.id, descripcion: 'consume /auth y /refresh' } });
+  assert.equal(edited.descripcion, 'consume /auth y /refresh');
+  assert.equal(edited.title, 'Integración', 'editar solo cambia lo que se envía');
+
+  // la IA: conectar / conexiones / contexto / desconectar
+  const cli = path.join(__dirname, '..', 'bridge', 'frap-proyecto.js');
+  const env = { ...process.env, FRAP_LOCAL: path.join(root, 'local') };
+  const run = (...args) => new Promise((resolve) => require('child_process').execFile(process.execPath, [cli, ...args], { env }, (err, so, se) => resolve({ code: err ? 1 : 0, out: so, err: se })));
+  let r = await run('conectar', 'Front Web', 'API Auth', '--titulo', 'Depende de', '--desc', 'login');
+  assert.match(r.out, /Conexión creada: #\d+ Front Web → API Auth · «Depende de» — login/);
+  r = await run('conectar', 'Front Web', 'ave-777', '--titulo', 'Seguimiento');
+  assert.match(r.out, /→ issue AVE-777/);
+  r = await run('conectar', 'API Auth', 'rara cosa');
+  assert.match(r.err, /no es un proyecto ni una issue/);
+  r = await run('conexiones', 'API Auth');
+  assert.match(r.out, /← Front Web · «Integración»/, 'desde el destino se ve con flecha de entrada');
+  r = await run('show', 'Front Web');
+  assert.match(r.out, /Conexiones:\n.*→ API Auth · «Integración»/);
+  assert.match(r.out, /→ issue AVE-303/);
+  const made = (await client.call('conexiones.list')).conexiones.find((c) => c.title === 'Seguimiento');
+  r = await run('desconectar', String(made.id));
+  assert.match(r.out, /borrada/);
+  assert.ok(!(await client.call('conexiones.list')).conexiones.some((c) => c.id === made.id));
+  await assert.rejects(client.call('conexiones.delete', { id: 9999 }), /No existe la conexión/);
+
+  // borrar un proyecto borra sus conexiones (como origen y como destino)
+  await client.call('proyectos.delete', { id: api.id });
+  const left = (await client.call('conexiones.list')).conexiones;
+  assert.ok(!left.some((c) => c.to.id === api.id || c.from === api.id));
+  assert.ok(left.some((c) => c.to.id === 'AVE-303'), 'las demás siguen');
+  assert.ok(fs.existsSync(path.join(root, 'local', 'proyectos', 'conexiones.json')));
+});
+
 test('remote.*: puerta para el celular (QR): clave por encendido, Origin, dispositivos, bloqueos, lista blanca y apagado automático', async () => {
   const http = require('http');
   let st = await client.call('remote.status');

@@ -30,6 +30,8 @@ const team = require('./team');
 const aiconfig = require('./aiconfig');
 const gitaccounts = require('./gitaccounts');
 const todos = require('./todos');
+const proyectos = require('./proyectos');
+const conexiones = require('./conexiones');
 const messages = require('./messages');
 const captures = require('./captures');
 const alerts = require('./alerts');
@@ -385,7 +387,12 @@ let todosMtime = todosMtimeNow();
 // mensajes: igual, los escribe la IA con frap-msg
 const msgsMtimeNow = () => { try { return fs.statSync(messages.MSG_FILE).mtimeMs; } catch (_) { return 0; } };
 let msgsMtime = msgsMtimeNow();
+// proyectos: igual, los escribe la IA con frap-proyecto
+const proyMtimeNow = () => [proyectos.PROY_FILE, conexiones.CON_FILE].reduce((a, f) => { try { return a + fs.statSync(f).mtimeMs; } catch (_) { return a; } }, 0);
+let proyMtime = proyMtimeNow();
 setInterval(() => {
+  const pm = proyMtimeNow();
+  if (pm !== proyMtime) { proyMtime = pm; broadcast({ ev: 'proyectos' }); }
   const m = todosMtimeNow();
   if (m !== todosMtime) { todosMtime = m; broadcast({ ev: 'todos' }); }
   const mm = msgsMtimeNow();
@@ -2096,6 +2103,7 @@ const ops = {
   /** Borra una persona y la quita de las sesiones asignadas a ella. */
   'team.delete': ({ id }) => {
     team.remove(id);
+    if (proyectos.dropPerson(id)) broadcast({ ev: 'proyectos' });
     for (const s of sessions.values()) if (s.meta.person === id) { delete s.meta.person; saveMeta(s); }
     broadcast({ ev: 'sessions' });
     return true;
@@ -2125,6 +2133,22 @@ const ops = {
   'claude.conversations': ({ cwd, limit }) => claudeConversations(safePath(cwd), limit),
   'todos.skill': () => todos.skillStatus(),
   'todos.setSkill': ({ on }) => todos.setSkill(!!on),
+  // ----- módulo Proyectos (local/proyectos/proyectos.json): título, ícono, descripción, carpeta, repos, personas y sesiones -----
+  /** {file, cli, skill, proyectos: [{id, title, icon, descripcion, carpeta, repos, people, sessions}]} */
+  'proyectos.list': () => ({ file: proyectos.PROY_FILE, cli: proyectos.CLI, skill: proyectos.skillStatus(), proyectos: proyectos.list() }),
+  /** Crea (sin id) o edita un proyecto. → el proyecto */
+  'proyectos.save': ({ proyecto }) => { const p = proyectos.upsert(proyecto, sshHosts().map((c) => ({ id: c.id, name: c.name }))); broadcast({ ev: 'proyectos' }); return p; },
+  'proyectos.delete': ({ id }) => { proyectos.remove(String(id || '')); broadcast({ ev: 'proyectos' }); return true; },
+  /** Importar (export .json): el mismo id se reemplaza. {proyectos} → {added, replaced} */
+  'proyectos.import': ({ proyectos: items }) => { const r = proyectos.importMany(items); if (r.added || r.replaced) broadcast({ ev: 'proyectos' }); return r; },
+  // ----- Conexiones (modelo interno de Proyectos): proyecto → otro proyecto o issue, con título y descripción -----
+  /** {file, conexiones: [{id, title, descripcion, from: proyectoId, to: {type: 'proyecto'|'issue', id}}]} */
+  'conexiones.list': () => ({ file: conexiones.CON_FILE, conexiones: conexiones.list() }),
+  /** Crea (sin id) o edita una conexión. → la conexión */
+  'conexiones.save': ({ conexion }) => { const c = conexiones.upsert(conexion); broadcast({ ev: 'proyectos' }); return c; },
+  'conexiones.delete': ({ id }) => { conexiones.remove(id); broadcast({ ev: 'proyectos' }); return true; },
+  'proyectos.skill': () => proyectos.skillStatus(),
+  'proyectos.setSkill': ({ on }) => proyectos.setSkill(!!on),
   // ----- módulo Remoto: usar FRAP desde el celular (QR). Puerta aparte, apagada por defecto -----
   /** {on, status, mode, url, error, reason, autoOff: {on, minutes}, offAt, connected: [...], blocked: [...], lan} */
   'remote.status': () => remote.status(),

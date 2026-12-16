@@ -853,7 +853,7 @@ input[type=range] { accent-color: var(--accent); height: 4px; padding: 0; border
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 50;
+  z-index: 950;
   padding: 16px;
 }
 .modal-card {
@@ -897,7 +897,7 @@ textarea.prompt-body { min-height: 180px; font: 12.5px/1.5 var(--mono); resize: 
 .picker-item.up { color: var(--fg-3); }
 
 /* ---------- toasts ---------- */
-#toasts { position: fixed; bottom: 30px; right: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 70; }
+#toasts { position: fixed; bottom: 30px; right: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 960; }
 .toast {
   white-space: pre-line;
   background: var(--bg-3);
@@ -1867,3 +1867,74 @@ div.vc-tail { font-family: var(--sans); font-size: 11.5px; }
 @keyframes tbg-spin { to { transform: rotate(360deg); } }
 .vc-chip.bg { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 @media (prefers-reduced-motion: reduce) { .tbg-ico { animation: none; } }
+
+/* Proyectos (pestaña del panel derecho) */
+.proy-listing { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.proy { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); padding: 4px 6px; cursor: pointer; }
+.proy:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.proy.open, .proy.mine { border-color: var(--accent); }
+.proy-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.proy-ico { flex: none; font-size: 14px; }
+.proy-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proy.open .proy-title { white-space: normal; }
+.proy-mine { flex: none; color: var(--ok); font-size: 10px; }
+.proy-counts { flex: none; font-size: 11px; white-space: nowrap; }
+.proy-people { flex: none; display: inline-flex; gap: 2px; }
+.proy-detail { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; cursor: default; }
+.proy-desc { white-space: pre-wrap; line-height: 1.4; }
+.proy-list { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.proy-item { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.proy-url { font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.proy-sess { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.proy-sess-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+
+/* Proyectos: pestañas del visor, grafo y conexiones */
+.proy-views { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 8px; }
+.pg-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); padding: 4px; margin-bottom: 8px; max-height: 60vh; }
+.pg-svg { display: block; margin: 0 auto; font: 11.5px var(--sans, system-ui, sans-serif); }
+.pg-node { cursor: pointer; outline: none; }
+.pg-node rect { fill: var(--bg-3, var(--bg)); stroke: var(--line); stroke-width: 1.2; }
+.pg-node text { fill: var(--fg); pointer-events: none; }
+.pg-node:hover rect, .pg-node:focus-visible rect { stroke: var(--accent); }
+.pg-node.sel rect { stroke: var(--accent); stroke-width: 2.2; }
+.pg-node.dim { opacity: .45; }
+.pg-badge { font-size: 9.5px; fill: var(--fg-2) !important; }
+.pg-edge { fill: none; stroke: var(--fg-3); stroke-width: 1.4; }
+.pg-edge.hl { stroke: var(--accent); stroke-width: 2; }
+.pg-edge.dim { opacity: .35; }
+.pg-arrow { fill: var(--fg-3); }
+.pg-arrow.hl { fill: var(--accent); }
+.pg-label { fill: var(--fg-2); font-size: 10.5px; cursor: pointer; paint-order: stroke; stroke: var(--bg-2); stroke-width: 4px; stroke-linejoin: round; }
+.pg-label:hover { fill: var(--accent); }
+.pg-label.hl { fill: var(--accent); font-weight: 600; }
+.pg-label.dim { opacity: .45; }
+.con-item { flex-wrap: nowrap; }
+.con-item button { flex: none; }
+.con-dir { flex: none; color: var(--accent); font-weight: 700; }
+.con-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.con-title { flex: none; font-weight: 600; color: var(--fg-2); }
+.con-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.proy-iss-cons { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+
+/* Visor: pestañas Sesiones · Proyectos · Issues */
+.visor-views { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-3); }
+#visor button.visor-v { display: inline-flex; align-items: center; gap: 5px; padding: 4px 13px; border: 0; border-radius: 999px; background: transparent; color: var(--fg-2); font-size: 12.5px; }
+#visor button.visor-v:hover { color: var(--fg); }
+#visor button.visor-v.on { background: color-mix(in srgb, var(--accent) 22%, var(--bg-3)); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+.visor-pane { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 22px 30px; }
+.visor-pane-in { max-width: 1100px; margin: 0 auto; }
+.visor-pane .pg-wrap { max-height: none; }
+.visor-pane .proy-listing { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 8px; }
+.visor-pane .pg-svg { zoom: 1.3; }
+
+/* Proyectos: listas editables del modal y etiquetas de servidor */
+.proy-rows { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.proy-row-ed { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.proy-row-ed > .grow { flex: 1 1 auto; min-width: 0; }
+.proy-row-ed input.proy-nota { flex: 0 1 190px; min-width: 70px; }
+.proy-row-ed button { flex: none; }
+.proy-add { align-self: flex-start; }
+.srv-tag { flex: none; font-size: 10.5px; font-weight: 700; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-3); }
+.srv-tag.qa { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.srv-tag.pruebas { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.srv-tag.produccion { color: var(--err); border-color: color-mix(in srgb, var(--err) 55%, var(--line)); }

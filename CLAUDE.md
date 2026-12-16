@@ -75,6 +75,9 @@ bridge/team.js         módulo "Equipo": personas en local/equipo/equipo.json, s
 bridge/frap-team.js    CLI para agentes (skill frap-equipo): quien (sube por sus procesos hasta su sesión de FRAP) / sesion (ícono y nombre de la sesión, p. ej. para las notas) / list / show
 bridge/todos.js        módulo "Pendientes": local/pendientes/pendientes.json (prioridad, estado, dependencias, sesión de IA), orden topológico, skill frap-pendientes
 bridge/frap-todo.js    CLI para agentes (skill frap-pendientes): add (queda vinculado a su sesión) / list / show / estado / edit
+bridge/proyectos.js    módulo "Proyectos" (pestaña del panel derecho): local/proyectos/proyectos.json (título, ícono, descripción, carpeta, repos, personas, sesiones; una sesión = un proyecto), skill frap-proyectos
+bridge/conexiones.js    modelo interno de Proyectos (sin pestaña): local/proyectos/conexiones.json, relaciones proyecto → proyecto o issue con título y descripción
+bridge/frap-proyecto.js  CLI para agentes (skill frap-proyectos): contexto / list / show / new / edit / asignar / desasignar / persona / repo / conectar / conexiones / desconectar
 bridge/messages.js     módulo "Mensajes" (pestaña del panel derecho): local/mensajes/mensajes.json, para personas y de PR (url + acción), estado pendiente/enviado, sesión de IA, skill frap-mensajes
 bridge/frap-msg.js     CLI para agentes (skill frap-mensajes): add / pr / list / show / edit / enviado
 bridge/remote.js       módulo «Remoto» (celular por QR): puerta aparte (Wi-Fi local o túnel), clave por encendido, dispositivos (sacar/bloquear), apagado sin uso, lista blanca de acciones

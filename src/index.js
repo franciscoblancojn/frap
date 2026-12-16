@@ -228,6 +228,31 @@
     persistRemote();
   }
 
+  /**
+   * Orden pedido desde fuera (p. ej. la IA que ordena las sesiones de una carpeta por importancia): escribe
+   * `ordenPedido: [sid…]` en el proyecto del state.json del bridge; la UI lo aplica a p.order y lo borra.
+   * (Editar state.json directamente no sirve: la UI lo reescribe con su copia.)
+   */
+  let ordenBusy = false;
+  setInterval(async () => {
+    if (ordenBusy || !Bridge.ready || document.hidden) return;
+    ordenBusy = true;
+    try {
+      const st = await Bridge.call('state.get', {});
+      let hubo = false;
+      for (const rp of ((st && st.projects) || [])) {
+        if (!Array.isArray(rp.ordenPedido) || !rp.ordenPedido.length) continue;
+        const p = state.projects.find((x) => x.id === rp.id);
+        if (!p) continue;
+        const pedido = rp.ordenPedido.filter((k) => typeof k === 'string');
+        p.order = [...pedido, ...(p.order || []).filter((k) => !pedido.includes(k))];
+        hubo = true;
+      }
+      if (hubo) { save(); renderAll(); toast('Orden de las sesiones actualizado', 'ok'); }
+    } catch (_) { /* sin bridge */ }
+    ordenBusy = false;
+  }, 6000);
+
   // Conexión: token/puerto llegan en el hash (#port=..&token=..) la primera vez.
   const conn = storeGet('frap.conn', { port: 7681, token: '' });
   (function readHash() {
@@ -441,7 +466,7 @@
 
   // Operaciones del bridge que usa esta versión de la UI. Si el bridge en ejecución no las
   // tiene, es un proceso viejo (Node carga el código al arrancar): hay que reiniciarlo.
-  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'issues.setPerson', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder', 'open.app', 'gitacc.list', 'gitacc.save', 'gitacc.check'];
+  const REQUIRED_OPS = ['session.create', 'session.seen', 'session.clear', 'config.scan', 'db.list', 'db.save', 'db.toggle', 'db.check', 'db.query', 'ssh.list', 'ssh.save', 'ssh.toggle', 'ssh.connect', 'sftp.list', 'sftp.get', 'sftp.put', 'sftp.mkdir', 'sftp.rename', 'sftp.remove', 'sftp.cancel', 'notes.skill', 'notes.installSkill', 'tunnel.status', 'tunnel.ports', 'tunnel.start', 'tunnel.stop', 'scripts.list', 'scripts.set', 'scripts.create', 'scripts.command', 'scripts.skill', 'scripts.setModule', 'issues.list', 'issues.create', 'issues.setPriority', 'issues.setPerson', 'wp.list', 'wp.save', 'wp.toggle', 'wp.delete', 'wp.check', 'wp.setSkill', 'ave.list', 'ave.save', 'ave.paste', 'ave.toggle', 'ave.delete', 'ave.check', 'ave.orders', 'ave.setSkill', 'issues.importDir', 'issues.skill', 'issues.setSkill', 'local.export', 'local.import', 'fs.stat', 'fs.mkdir', 'fs.rename', 'fs.trash', 'fs.roots', 'fs.addRoot', 'fs.removeRoot', 'code.files', 'code.search', 'voice.status', 'voice.transcribe', 'tts.speak', 'tts.stop', 'tts.status', 'tts.synth', 'export.creds', 'import.creds', 'git.run', 'git.findRepos', 'git.release', 'api.tree', 'api.read', 'api.save', 'api.mkdir', 'api.rename', 'api.delete', 'api.vars', 'api.setVars', 'api.send', 'api.setSkill', 'team.list', 'team.save', 'team.delete', 'team.saveRole', 'team.deleteRole', 'ai.config', 'ai.setConfig', 'team.import', 'team.setSkill', 'todos.list', 'todos.save', 'todos.delete', 'todos.setSkill', 'proyectos.list', 'proyectos.save', 'proyectos.delete', 'proyectos.import', 'proyectos.setSkill', 'conexiones.list', 'conexiones.save', 'conexiones.delete', 'alerts.status', 'alerts.set', 'remote.status', 'remote.start', 'remote.stop', 'remote.config', 'remote.approve', 'remote.revoke', 'remote.kick', 'remote.block', 'remote.unblock', 'remote.rename', 'remote.mobile', 'remote.alert', 'remote.alertDone', 'capture.list', 'capture.write', 'capture.read', 'capture.delete', 'capture.rename', 'msgs.list', 'msgs.save', 'msgs.delete', 'msgs.importFile', 'msgs.importPr', 'msgs.import', 'todos.import', 'msgs.setSkill', 'claude.transcript', 'claude.model', 'claude.taskOutput', 'claude.conversations', 'sessfile.list', 'sessfile.forget', 'session.save', 'drop.locate', 'drop.save', 'music.ytInfo', 'paths.check', 'open.editor', 'open.folder', 'open.app', 'gitacc.list', 'gitacc.save', 'gitacc.check'];
   function checkBridgeVersion(info) {
     // bridges anteriores a 1.1 no anuncian sus operaciones: se tratan como desactualizados
     const missing = info.ops ? REQUIRED_OPS.filter((op) => !info.ops.includes(op)) : null;
@@ -2957,6 +2982,7 @@
   const RTABS = {
     procs: renderProcs,
     todos: () => renderTodosTab(),
+    proyectos: () => renderProyTab(),
     msgs: () => renderMsgsTab(),
     remote: () => renderRemoteTab(),
     capture: () => renderCaptureTab(),
@@ -6808,6 +6834,475 @@
       rows.length ? h('div.todo-list', rows) : h('div.empty-list', all.length ? (onlyProj ? 'Nada pendiente en este proyecto.' : 'Todo hecho ✓') : 'Sin pendientes. Pídele a la IA «guárdalo como pendientes» (📌 en la terminal) o crea uno con ＋ Nuevo.')];
   }
   Bridge.on('todos', () => loadTodos());
+
+  // ---------- Proyectos (pestaña del panel derecho): contexto de cada proyecto para la IA ----------
+  // Cada proyecto: título, ícono, descripción, carpeta, repositorios de git, personas del equipo y sesiones de IA. Viven
+  // en local/proyectos/proyectos.json. La IA los lee y asigna con la skill frap-proyectos (frap-proyecto contexto / asignar /
+  // persona / repo), p. ej. «asigna esta sesión al proyecto X» o «asigna a Juan a este proyecto». Una sesión, un proyecto.
+  let proyInfo = null;
+  let proySkillSynced = null;
+  let proyOpen = null; // id del proyecto desplegado
+  const PROY_ICONS = ['📁', '🚀', '🛍️', '🌐', '📦', '🧾', '📊', '🔧', '🧪', '🎨', '🏦', '🚚', '📱', '💼', '🧠', '🔒'];
+  const proyList = () => (proyInfo && proyInfo.proyectos) || [];
+  let proyOnChange = null; // el visor se engancha aquí para repintarse cuando cambian proyectos o conexiones
+  async function loadProy(force) {
+    if (!Bridge.ready || (!force && !rtabOn('proyectos'))) { renderProy(); return; }
+    try {
+      const [a, b] = await Promise.all([Bridge.call('proyectos.list'), Bridge.call('conexiones.list')]);
+      proyInfo = { ...a, conexiones: b.conexiones };
+    } catch (e) { proyInfo = { error: e.message, proyectos: [], conexiones: [] }; }
+    renderProy();
+  }
+  async function syncProySkill(force) {
+    if (!Bridge.ready) return;
+    const on = rtabOn('proyectos');
+    if (!force && proySkillSynced === on) return;
+    try {
+      const r = await Bridge.call('proyectos.setSkill', { on });
+      proySkillSynced = on;
+      if (r.changed.length) toast(on ? 'Skill frap-proyectos lista en claude y codex' : 'Skill frap-proyectos quitada de claude y codex', 'ok');
+    } catch (e) { toast(`Skill frap-proyectos: ${e.message}`, 'err'); }
+  }
+  async function proySave(proyecto, quiet) {
+    try {
+      const p = await Bridge.call('proyectos.save', { proyecto });
+      await loadProy();
+      if (!quiet) toast(`Proyecto «${p.title}» guardado`, 'ok');
+      return p;
+    } catch (e) { toast(e.message, 'err'); return null; }
+  }
+  const proyOfSession = (sid) => proyList().find((p) => (p.sessions || []).some((x) => x.sid === sid)) || null;
+  /** Datos de una terminal de IA para guardarla en un proyecto (lo mismo que se guarda en Pendientes). */
+  function proySessionLink(t) {
+    const m = t.info.meta || {};
+    return { sid: t.sid, cwd: m.cwd || '', title: termTitle(t), kind: termKind(t), ...(m.icon ? { icon: m.icon } : {}), ...(m.person ? { person: m.person } : {}) };
+  }
+  /** Asigna la sesión de IA activa al proyecto (se la quita al que tenía). */
+  async function proyAssignActive(p) {
+    const t = activeTerm();
+    if (!t || !isAgentTerm(t)) { toast('Selecciona una sesión de IA en el panel central', 'err'); return; }
+    const before = proyOfSession(t.sid);
+    const saved = await proySave({ id: p.id, sessions: [...(p.sessions || []).filter((x) => x.sid !== t.sid), proySessionLink(t)] }, true);
+    if (saved) toast(`«${termTitle(t)}» asignada a ${p.title}${before && before.id !== p.id ? ` (ya no está en ${before.title})` : ''}`, 'ok');
+  }
+  /** → la sesión si sigue abierta (como en Pendientes: cambia de sección si hace falta). */
+  function proyGoSession(s) {
+    const live = s.sid ? terms.get(s.sid) : null;
+    if (!live) { toast(`La sesión «${s.title || s.kind || 'IA'}» ya no está abierta`, 'err'); return; }
+    const lp = project((live.info.meta || {}).projectId);
+    if (lp && modOn('left.sections') && !sectionProjects(activeSection()).some((x) => x.id === lp.id)) state.ui.section = 'all';
+    activate(s.sid);
+  }
+  const SRV_TIPOS = [['qa', 'QA'], ['pruebas', 'Pruebas'], ['produccion', 'Producción']];
+  const srvTipoLabel = (t) => (SRV_TIPOS.find((x) => x[0] === t) || [t, t])[1];
+  /** URL web de un repositorio (para abrirlo en otra pestaña): https tal cual (sin usuario ni .git) o git@host:org/repo → https://host/org/repo. null si no es un repositorio remoto. */
+  function repoWebUrl(raw) {
+    const u = String(raw || '').trim();
+    let m = u.match(/^https?:\/\/(?:[^@\/]+@)?([^\/]+)\/(.+?)(?:\.git)?\/?$/i);
+    if (m) return `https://${m[1]}/${m[2]}`;
+    m = u.match(/^(?:ssh:\/\/)?[\w.-]+@([\w.-]+)(?::\d+)?[:\/](.+?)(?:\.git)?\/?$/);
+    return m ? `https://${m[1]}/${m[2]}` : null;
+  }
+  function proyOpenRepo(u) {
+    const w = repoWebUrl(u);
+    if (!w) { toast('No se puede abrir: no parece un repositorio remoto (https://… o git@host:org/repo.git)', 'err'); return; }
+    window.open(w, '_blank', 'noopener');
+  }
+  /** Lista editable de filas con «＋ …» y «✕» por fila. makeRow(valor, quitar) → {node, get, focus}; get devuelve null si la fila está vacía. */
+  function proyRows(items, makeRow, addLabel, blank) {
+    const rows = [];
+    const list = h('div.proy-rows');
+    const add = (v, focus) => {
+      const r = makeRow(v, () => { rows.splice(rows.indexOf(r), 1); r.node.remove(); });
+      rows.push(r);
+      list.append(r.node);
+      if (focus && r.focus) r.focus();
+    };
+    for (const it of items) add(it);
+    return { node: h('div', list, h('button.mini.proy-add', { type: 'button', onclick: () => add(blank(), true) }, `＋ ${addLabel}`)), values: () => rows.map((r) => r.get()).filter(Boolean) };
+  }
+  const proyRm = (rm) => h('button.mini', { type: 'button', title: 'Quitar', 'aria-label': 'Quitar', onclick: rm }, '✕');
+  /** Texto con todo el contexto del proyecto, para pegarlo en una IA que no usa la skill. */
+  function proyContextText(p) {
+    const people = (p.people || []).map((id) => teamPerson(id)).filter(Boolean);
+    return [`Proyecto: ${p.icon || ''} ${p.title}`.replace('  ', ' '), p.descripcion || '', `Carpetas:${(p.carpetas || []).length ? '' : ' (ninguna)'}`, ...(p.carpetas || []).map((c) => `- ${c}`),
+      `Repositorios:${(p.repos || []).length ? '' : ' (ninguno)'}`, ...(p.repos || []).map((r) => `- ${r.url}${r.nota ? ` — ${r.nota}` : ''}`),
+      `Servidores SSH:${(p.servidores || []).length ? '' : ' (ninguno)'}`, ...(p.servidores || []).map((x) => `- ${x.name} [${srvTipoLabel(x.tipo)}]${x.nota ? ` — ${x.nota}` : ''}`),
+      `Personas:${people.length ? '' : ' (ninguna)'}`, ...people.map((x) => `- ${x.name} — ${x.role}`)].filter((x) => x !== '').join('\n');
+  }
+  function proyModal(p) {
+    const go = async () => {
+      if (!teamInfo) await loadTeam();
+      const hosts = await Bridge.call('ssh.list').then((r) => r.hosts || []).catch(() => []);
+      const cur = p || { title: '', icon: '📁', descripcion: '', carpetas: [], repos: [], servidores: [], people: [], sessions: [] };
+      const title = h('input', { value: cur.title, placeholder: 'Nombre del proyecto' });
+      const icon = h('input.team-icon-in', { value: cur.icon || '📁', maxlength: '8', placeholder: '📁' });
+      const picks = h('div.icon-grid', PROY_ICONS.map((ic) => h('button.icon-pick', { type: 'button', onclick: () => { icon.value = ic; } }, ic)));
+      const desc = h('textarea.team-desc', { rows: '5', placeholder: 'De qué trata, para quién es, stack, reglas, cómo se despliega… (lo que la IA debería saber)' });
+      desc.value = cur.descripcion || '';
+      const carpetas = proyRows(cur.carpetas || [], (v, rm) => {
+        const inp = h('input.grow', { value: v || '', placeholder: '/ruta/de/la/carpeta', spellcheck: 'false' });
+        return {
+          node: h('div.proy-row-ed', inp, h('button.mini', { type: 'button', title: 'Elegir la carpeta', onclick: async () => { const r = await pickFolderInline(inp.value || undefined); if (r) inp.value = r; } }, '📂'), proyRm(rm)),
+          get: () => inp.value.trim() || null, focus: () => inp.focus(),
+        };
+      }, 'Agregar carpeta', () => '');
+      const repos = proyRows(cur.repos || [], (v, rm) => {
+        const url = h('input.grow', { value: v.url || '', placeholder: 'git@github.com:org/repo.git o https://…', spellcheck: 'false' });
+        const nota = h('input.proy-nota', { value: v.nota || '', placeholder: 'nota (opcional)' });
+        return {
+          node: h('div.proy-row-ed', url, nota, h('button.mini', { type: 'button', title: 'Abrir el repositorio en otra pestaña', 'aria-label': 'Abrir el repositorio', onclick: () => proyOpenRepo(url.value) }, '↗'), proyRm(rm)),
+          get: () => (url.value.trim() ? { url: url.value.trim(), nota: nota.value.trim() } : null), focus: () => url.focus(),
+        };
+      }, 'Agregar repositorio', () => ({}));
+      const servidores = proyRows(cur.servidores || [], (v, rm) => {
+        const sel = h('select.grow', h('option', { value: '' }, '— servidor SSH —'), hosts.map((x) => h('option', { value: x.id }, x.name || x.id)));
+        if (v.ssh && !hosts.some((x) => x.id === v.ssh)) sel.append(h('option', { value: v.ssh }, `${v.name || v.ssh} (ya no existe)`));
+        sel.value = v.ssh || '';
+        const tipo = h('select', SRV_TIPOS.map(([k, l]) => h('option', { value: k }, l)));
+        tipo.value = v.tipo || 'qa';
+        const nota = h('input.proy-nota', { value: v.nota || '', placeholder: 'nota (opcional)' });
+        return { node: h('div.proy-row-ed', sel, tipo, nota, proyRm(rm)), get: () => (sel.value ? { ssh: sel.value, tipo: tipo.value, nota: nota.value.trim() } : null), focus: () => sel.focus() };
+      }, 'Agregar servidor', () => ({}));
+      const people = new Set(cur.people || []);
+      const team = (teamInfo && teamInfo.people) || [];
+      const peopleBox = h('div.todo-deps', team.length ? team.map((x) => h('label.todo-dep',
+        h('input', { type: 'checkbox', checked: people.has(x.id), onchange: (e) => { if (e.target.checked) people.add(x.id); else people.delete(x.id); } }),
+        ' ', teamAvatar(x, '.sm'), ` ${x.name}`, h('span.muted', ` · ${x.role}`))) : h('span.muted', 'Aún no hay personas: créalas en el módulo Equipo.'));
+      let sessions = [...(cur.sessions || [])];
+      const sessBox = h('div.proy-sess');
+      const at = activeTerm();
+      const paintSess = () => sessBox.replaceChildren(
+        ...(sessions.length ? sessions.map((x) => h('div.proy-sess-row', h('span', `🤖 ${x.title || x.kind || 'sesión'}`), h('span.muted', ` ${tilde(x.cwd || '')}`), h('span.grow'),
+          h('button.mini', { type: 'button', title: 'Quitar del proyecto', onclick: () => { sessions = sessions.filter((y) => y.sid !== x.sid); paintSess(); } }, '✕'))) : [h('span.muted', 'Sin sesiones asignadas')]),
+        at && isAgentTerm(at) && !sessions.some((x) => x.sid === at.sid) ? h('button.mini', { type: 'button', onclick: () => { sessions.push(proySessionLink(at)); paintSess(); } }, `＋ Asignar «${termTitle(at)}»`) : null);
+      paintSess();
+      const doSave = async () => {
+        const saved = await proySave({ ...(p ? { id: p.id } : {}), title: title.value, icon: icon.value, descripcion: desc.value, carpetas: carpetas.values(), repos: repos.values(), servidores: servidores.values(), people: [...people], sessions });
+        if (saved) modalClose(true);
+      };
+      openModal({
+        title: p ? `Proyecto «${p.title}»` : 'Nuevo proyecto',
+        wide: true,
+        body: [
+          h('div.field-row', h('div.field', { style: 'width:70px' }, h('label', 'Ícono'), icon), h('div.field.grow', h('label', 'Título'), title)),
+          picks,
+          h('div.field', h('label', 'Descripción'), desc),
+          h('div.field', h('label', 'Carpetas'), carpetas.node),
+          h('div.field', h('label', 'Repositorios de git'), repos.node),
+          h('div.field', h('label', 'Servidores (SSH de FRAP) · QA, pruebas o producción'), hosts.length ? null : h('span.muted', 'Aún no hay servidores SSH: agrégalos en la pestaña SSH del panel derecho.'), servidores.node),
+          h('div.field', h('label', 'Personas'), peopleBox),
+          h('div.field', h('label', 'Sesiones de IA (una sesión solo puede estar en un proyecto)'), sessBox),
+        ],
+        foot: [p ? h('button.danger', { onclick: async () => { if (!(await confirmBox(`¿Borrar el proyecto «${p.title}»?`, 'Solo se borra el registro: no toca la carpeta, los repositorios ni las sesiones.'))) { proyModal(p); return; } try { await Bridge.call('proyectos.delete', { id: p.id }); await loadProy(); } catch (e) { toast(e.message, 'err'); } } }, 'Borrar') : null,
+          h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar')],
+      });
+      requestAnimationFrame(() => title.focus());
+    };
+    go();
+  }
+  /** Repinta la pestaña Proyectos si está a la vista. */
+  function renderProy() { if (state.ui.rtab === 'proyectos' && !state.ui.hideRight) renderRight(); if (proyOnChange) proyOnChange(); }
+  function proyViewSesiones(all, at, atProy) {
+    const rows = all.map((p) => {
+      const open = proyOpen === p.id;
+      const people = (p.people || []).map((id) => teamPerson(id)).filter(Boolean);
+      const mine = !!(atProy && atProy.id === p.id);
+      return h(`div.proy${open ? '.open' : ''}${mine ? '.mine' : ''}`, {
+        title: `${p.title}${(p.carpetas || []).map((c) => `\n${tilde(c)}`).join('')}\nClic: ver detalle · doble clic: editar`,
+        onclick: () => { proyOpen = open ? null : p.id; renderProy(); },
+        ondblclick: () => proyModal(p),
+        oncontextmenu: (e) => popMenu(e, [
+          { label: 'Editar…', action: () => proyModal(p) },
+          at && isAgentTerm(at) && { label: `🤖 Asignar la sesión «${termTitle(at)}»`, action: () => proyAssignActive(p) },
+          { label: '📋 Copiar contexto', action: () => { copyText(proyContextText(p)); toast('Contexto copiado', 'ok'); } },
+          '-',
+          { label: 'Borrar…', danger: true, action: async () => { if (await confirmBox(`¿Borrar el proyecto «${p.title}»?`, 'Solo se borra el registro.')) { try { await Bridge.call('proyectos.delete', { id: p.id }); await loadProy(); } catch (er) { toast(er.message, 'err'); } } } },
+        ]),
+      },
+      h('div.proy-row',
+        h('span.proy-ico', p.icon || '📁'),
+        h('span.proy-title', p.title),
+        mine ? h('span.proy-mine', { title: 'La sesión activa está asignada a este proyecto' }, '●') : null,
+        h('span.proy-counts.muted', { title: `${(p.repos || []).length} repositorio(s) · ${people.length} persona(s) · ${(p.sessions || []).length} sesión(es)` },
+          `📚${(p.repos || []).length} 🤖${(p.sessions || []).length}`),
+        people.length ? h('span.proy-people', people.slice(0, 4).map((x) => h('span', { title: `${x.name} (${x.role})` }, teamAvatar(x, '.sm')))) : null),
+      open ? h('div.proy-detail',
+        p.descripcion ? h('div.proy-desc', p.descripcion) : h('div.muted', 'Sin descripción.'),
+        h('div', h('b', '📂 Carpetas'), (p.carpetas || []).length ? h('div.proy-list', p.carpetas.map((c) => h('div.proy-item', h('span.proy-url', { title: c }, c)))) : h('span.muted', ' ninguna')),
+        h('div', h('b', '📚 Repositorios'), (p.repos || []).length ? h('div.proy-list', p.repos.map((r) => h('div.proy-item',
+          h('span.proy-url', { title: r.url }, r.url), r.nota ? h('span.muted', ` — ${r.nota}`) : null, h('span.grow'),
+          h('button.mini', { title: 'Abrir el repositorio en otra pestaña', onclick: (e) => { e.stopPropagation(); proyOpenRepo(r.url); } }, '↗'),
+          h('button.mini', { title: 'Copiar', onclick: (e) => { e.stopPropagation(); copyText(r.url); toast('Copiado', 'ok'); } }, '⧉')))) : h('span.muted', ' ninguno')),
+        h('div', h('b', '🖥️ Servidores'), (p.servidores || []).length ? h('div.proy-list', p.servidores.map((x) => h('div.proy-item', h('span.srv-tag.' + x.tipo, srvTipoLabel(x.tipo)), h('span', ` ${x.name}`), x.nota ? h('span.muted', ` — ${x.nota}`) : null))) : h('span.muted', ' ninguno')),
+        h('div', h('b', '👥 Personas'), people.length ? h('div.proy-list', people.map((x) => h('div.proy-item', teamAvatar(x, '.sm'), ` ${x.name}`, h('span.muted', ` · ${x.role}`)))) : h('span.muted', ' ninguna')),
+        proyConBlock(p),
+        h('div', h('b', '🤖 Sesiones'), (p.sessions || []).length ? h('div.proy-list', p.sessions.map((x) => {
+          const alive = x.sid && terms.has(x.sid);
+          return h('div.proy-item', h('span', `${x.icon ? `${iconText(x.icon)} ` : ''}${x.title || x.kind || 'IA'}`), h('span.muted', alive ? '' : ' (cerrada)'), h('span.grow'),
+            h(`button.icon.mini.todo-go${alive ? '.alive' : ''}`, { title: alive ? 'Ir a la sesión' : 'La sesión ya no está abierta', onclick: (e) => { e.stopPropagation(); proyGoSession(x); } }, '→'));
+        })) : h('span.muted', ' ninguna')),
+        h('div.todo-acts',
+          h('button.mini', { onclick: (e) => { e.stopPropagation(); proyModal(p); } }, '✎ Editar'),
+          at && isAgentTerm(at) && !mine ? h('button.mini', { onclick: (e) => { e.stopPropagation(); proyAssignActive(p); } }, '🤖 Asignar sesión activa') : null,
+          h('button.mini', { onclick: (e) => { e.stopPropagation(); copyText(proyContextText(p)); toast('Contexto copiado', 'ok'); } }, '📋 Copiar contexto'))) : null);
+    });
+    return [
+      h('p.muted.todo-hint', 'El contexto de cada proyecto para la IA: carpeta, repositorios, personas y sesiones. Dile a una sesión «asigna esta sesión al proyecto X» o «asigna a Juan a este proyecto» (skill frap-proyectos); ella lee el contexto con frap-proyecto contexto.'),
+      rows.length ? h('div.proy-listing', rows) : h('div.empty-list', 'Sin proyectos. Crea uno con ＋ Nuevo o pídele a la IA «crea el proyecto X».')];
+  }
+  // ----- Conexiones (modelo interno): proyecto → otro proyecto o issue, con título y descripción -----
+  const proyConList = () => (proyInfo && proyInfo.conexiones) || [];
+  const proyName = (id) => { const p = proyList().find((x) => x.id === id); return p ? `${p.icon || '📁'} ${p.title}` : id; };
+  const CON_TITLES = ['Integración', 'Depende de', 'Consume', 'Origen', 'Relacionado', 'Hereda de', 'Seguimiento'];
+  const conTarget = (c) => (c.to.type === 'issue' ? `🎫 ${c.to.id}` : proyName(c.to.id));
+  async function conSave(conexion) {
+    try { const c = await Bridge.call('conexiones.save', { conexion }); await loadProy(); return c; } catch (e) { toast(e.message, 'err'); return null; }
+  }
+  async function conDelete(c) {
+    if (!(await confirmBox(`¿Borrar la conexión «${c.title}»?`, `${proyName(c.from)} → ${conTarget(c)}`))) return;
+    try { await Bridge.call('conexiones.delete', { id: c.id }); await loadProy(); } catch (e) { toast(e.message, 'err'); }
+  }
+  /** Crear o editar una conexión. preset: {from?, type?, to?} para nuevas. */
+  function conModal(c, preset = {}) {
+    const ps = proyList();
+    if (!ps.length) { toast('Primero crea un proyecto', 'err'); return; }
+    const cur = c || { title: '', descripcion: '', from: preset.from || ps[0].id, to: { type: preset.type || 'proyecto', id: preset.to || '' } };
+    const from = h('select', ps.map((p) => h('option', { value: p.id }, `${p.icon || '📁'} ${p.title}`)));
+    from.value = cur.from;
+    const type = h('select', h('option', { value: 'proyecto' }, '📁 Otro proyecto'), h('option', { value: 'issue' }, '🎫 Una issue'));
+    type.value = cur.to.type;
+    const toProj = h('select', ps.map((p) => h('option', { value: p.id }, `${p.icon || '📁'} ${p.title}`)));
+    const toIssue = h('input', { placeholder: 'AVE-303', spellcheck: 'false', list: 'con-issues' });
+    const dl = h('datalist', { id: 'con-issues' }, (proyIssues || []).map((i) => h('option', { value: i.id }, i.title)));
+    if (cur.to.type === 'proyecto') toProj.value = cur.to.id || (ps.find((p) => p.id !== cur.from) || ps[0]).id; else toIssue.value = cur.to.id;
+    const title = h('input', { value: cur.title, placeholder: 'Integración, Depende de, Origen…', list: 'con-titles' });
+    const tl = h('datalist', { id: 'con-titles' }, CON_TITLES.map((t) => h('option', { value: t })));
+    const desc = h('textarea.team-desc', { rows: '3', placeholder: 'Qué une a los dos (p. ej. «el front consume /auth y /refresh»)' });
+    desc.value = cur.descripcion || '';
+    const paint = () => { toProj.parentNode.classList.toggle('hidden', type.value !== 'proyecto'); toIssue.parentNode.classList.toggle('hidden', type.value !== 'issue'); };
+    const doSave = async () => {
+      const to = type.value === 'issue' ? { type: 'issue', id: toIssue.value.trim() } : { type: 'proyecto', id: toProj.value };
+      const saved = await conSave({ ...(c ? { id: c.id } : {}), from: from.value, to, title: title.value, descripcion: desc.value });
+      if (saved) { modalClose(true); toast('Conexión guardada', 'ok'); }
+    };
+    openModal({
+      title: c ? `Conexión #${c.id}` : 'Nueva conexión',
+      body: [
+        h('div.field', h('label', 'Origen (proyecto)'), from),
+        h('div.field', h('label', 'Se conecta con'), type),
+        h('div.field', toProj), h('div.field', toIssue),
+        h('div.field', h('label', 'Título (tipo de relación)'), title, tl, dl),
+        h('div.field', h('label', 'Descripción'), desc),
+      ],
+      foot: [c ? h('button.danger', { onclick: async () => { modalClose(true); await conDelete(c); } }, 'Borrar') : null,
+        h('span.grow'), h('button', { onclick: () => modalClose(true) }, 'Cancelar'), h('button.primary', { onclick: doSave }, 'Guardar')],
+    });
+    type.addEventListener('change', paint);
+    paint();
+    requestAnimationFrame(() => title.focus());
+  }
+  /** Línea de una conexión con ✎ y ✕. `me`: si se da, se muestra desde ese proyecto (→ sale, ← llega). */
+  function conRow(c, me) {
+    const incoming = me && c.to.type === 'proyecto' && c.to.id === me;
+    return h('div.proy-item.con-item', { title: c.descripcion || '' },
+      h('span.con-dir', incoming ? '←' : '→'),
+      h('span.con-txt', incoming ? proyName(c.from) : (me ? conTarget(c) : `${proyName(c.from)} → ${conTarget(c)}`)),
+      h('span.con-title', `«${c.title}»`), c.descripcion ? h('span.muted.con-desc', ` ${c.descripcion}`) : null,
+      h('span.grow'),
+      h('button.mini', { title: 'Editar la conexión', onclick: (e) => { e.stopPropagation(); conModal(c); } }, '✎'),
+      h('button.mini', { title: 'Borrar la conexión', onclick: (e) => { e.stopPropagation(); conDelete(c); } }, '✕'));
+  }
+  /** Bloque «Conexiones» del detalle de un proyecto. */
+  function proyConBlock(p) {
+    const l = proyConList().filter((c) => c.from === p.id || (c.to.type === 'proyecto' && c.to.id === p.id));
+    return h('div', h('b', '🔗 Conexiones'), l.length ? h('div.proy-list', l.map((c) => conRow(c, p.id))) : h('span.muted', ' ninguna'),
+      h('div', h('button.mini', { onclick: (e) => { e.stopPropagation(); conModal(null, { from: p.id }); } }, '＋ Conectar')));
+  }
+
+  // ----- Visor: pestañas Sesiones · Proyectos (grafo) · Issues -----
+  const PROY_VIEWS = [['sesiones', '🤖 Sesiones'], ['proyectos', '🕸️ Proyectos'], ['issues', '🎫 Issues']];
+  let proySel = null; // proyecto seleccionado en el grafo
+  let proyIssues = null; // issues locales (issues.list) para la pestaña Issues; null = aún no se cargaron
+  let proyIssuesErr = null;
+  async function loadProyIssues() {
+    if (!Bridge.ready) return;
+    try { proyIssues = (await Bridge.call('issues.list')).issues || []; proyIssuesErr = null; } catch (e) { proyIssues = []; proyIssuesErr = e.message; }
+    renderProy();
+  }
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  /** Nodo SVG (sin innerHTML): attrs como atributos; hijos nodos o texto. */
+  function svgEl(tag, attrs = {}, ...kids) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v === true ? '' : String(v));
+    for (const k of kids.flat()) if (k != null) el.append(k);
+    return el;
+  }
+  /**
+   * Diseño por capas (de arriba abajo): cada proyecto en la fila de su camino más largo desde un origen; los ciclos no
+   * lo rompen (se acota el número de pasadas). Dentro de la fila se ordena por la posición media de sus padres.
+   * → {pos: Map(id → {x, y, rank}), w, h}
+   */
+  function proyLayout(ps, edges, NW, NH, GX, GY) {
+    // flechas de retorno (las que cierran un ciclo) no cuentan para las filas: se detectan con una búsqueda en profundidad
+    const adj = new Map(ps.map((p) => [p.id, []]));
+    for (const e of edges) adj.get(e.from).push(e);
+    const state = new Map(); // 1 = en curso, 2 = terminado
+    const fwd = [];
+    const dfs = (id) => {
+      state.set(id, 1);
+      for (const e of adj.get(id)) {
+        if (state.get(e.to) === 1) { e.back = true; continue; }
+        fwd.push(e);
+        if (!state.has(e.to)) dfs(e.to);
+      }
+      state.set(id, 2);
+    };
+    for (const p of ps) if (!state.has(p.id)) dfs(p.id);
+    const rank = new Map(ps.map((p) => [p.id, 0]));
+    for (let pass = 0; pass < ps.length; pass++) {
+      let ch = false;
+      for (const e of fwd) { const r = rank.get(e.from) + 1; if (r > rank.get(e.to)) { rank.set(e.to, r); ch = true; } }
+      if (!ch) break;
+    }
+    const isolated = ps.filter((p) => !edges.some((e) => e.from === p.id || e.to === p.id));
+    const linked = ps.filter((p) => !isolated.includes(p));
+    const rows = [];
+    for (const p of linked) (rows[rank.get(p.id)] = rows[rank.get(p.id)] || []).push(p);
+    if (isolated.length) rows.push(isolated); // los sin conexiones, juntos al final
+    const dense = rows.filter(Boolean);
+    const maxN = Math.max(1, ...dense.map((r) => r.length));
+    const W = maxN * NW + (maxN + 1) * GX;
+    const pos = new Map();
+    dense.forEach((row, ri) => {
+      if (ri > 0 && row !== isolated) { // barycenter: por la x media de sus padres ya colocados
+        const bx = (p) => { const xs = edges.filter((e) => e.to === p.id && pos.has(e.from)).map((e) => pos.get(e.from).x); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : W / 2; };
+        row.sort((a, b) => bx(a) - bx(b));
+      }
+      const total = row.length * NW + (row.length - 1) * GX;
+      row.forEach((p, i) => pos.set(p.id, { x: (W - total) / 2 + NW / 2 + i * (NW + GX), y: GY / 2 + NH / 2 + ri * (NH + GY), rank: ri }));
+    });
+    return { pos, w: W, h: dense.length * (NH + GY) + GY / 2 };
+  }
+  /** Grafo de proyectos con flechas (una por conexión proyecto → proyecto). */
+  function proyGraph(ps, cons) {
+    const NW = 112; const NH = 36; const GX = 18; const GY = 92;
+    const edges = cons.filter((c) => c.to.type === 'proyecto' && ps.some((p) => p.id === c.from) && ps.some((p) => p.id === c.to.id)).map((c) => ({ c, from: c.from, to: c.to.id }));
+    const { pos, w, h: H } = proyLayout(ps, edges, NW, NH, GX, GY);
+    const sel = proySel && ps.some((p) => p.id === proySel) ? proySel : null;
+    const issuesOf = (id) => cons.filter((c) => c.from === id && c.to.type === 'issue').length;
+    const svg = svgEl('svg', { class: 'pg-svg', width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': 'Grafo de proyectos y sus conexiones' });
+    svg.append(svgEl('defs', {},
+      svgEl('marker', { id: 'pg-ar', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, svgEl('path', { d: 'M0 0 L10 5 L0 10 z', class: 'pg-arrow' })),
+      svgEl('marker', { id: 'pg-ar-hl', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, svgEl('path', { d: 'M0 0 L10 5 L0 10 z', class: 'pg-arrow hl' }))));
+    // varias flechas entre el mismo par: las del mismo sentido se abren en abanico y las de sentido contrario van por lados distintos
+    const same = new Map();
+    for (const e of edges) { const k = `${e.from}|${e.to}`; const l = same.get(k) || same.set(k, []).get(k); e.i = l.length; l.push(e); }
+    const edgeLayer = svgEl('g', {});
+    const labelLayer = svgEl('g', {});
+    for (const e of edges) {
+      const a = pos.get(e.from); const b = pos.get(e.to);
+      const hl = sel && (e.from === sel || e.to === sel);
+      const row = b.y === a.y; const down = b.y > a.y;
+      const p0 = row ? { x: a.x + (b.x > a.x ? NW / 2 : -NW / 2), y: a.y } : { x: a.x, y: a.y + (down ? NH / 2 : -NH / 2) };
+      const p1 = row ? { x: b.x + (b.x > a.x ? -NW / 2 : NW / 2), y: b.y } : { x: b.x, y: b.y + (down ? -NH / 2 : NH / 2) };
+      const n = same.get(`${e.from}|${e.to}`).length;
+      const opposite = edges.some((o) => o.from === e.to && o.to === e.from);
+      const bend = (e.i - (n - 1) / 2) * 36 + (opposite ? 22 : 0) + (e.back ? 34 : 0) + (row ? -30 : 0) + (Math.abs(b.rank - a.rank) > 1 ? 116 : 0); // salta filas: se aparta del nodo del medio
+      const dx = p1.x - p0.x; const dy = p1.y - p0.y; const len = Math.hypot(dx, dy) || 1;
+      const cx = (p0.x + p1.x) / 2 + (-dy / len) * bend; const cy = (p0.y + p1.y) / 2 + (dx / len) * bend;
+      edgeLayer.append(svgEl('path', { d: `M${p0.x} ${p0.y} Q${cx} ${cy} ${p1.x} ${p1.y}`, class: `pg-edge${hl ? ' hl' : ''}${sel && !hl ? ' dim' : ''}`, 'marker-end': `url(#${hl ? 'pg-ar-hl' : 'pg-ar'})` }));
+      // la etiqueta va cerca del origen (t = 0.4): las flechas que convergen en un destino no apilan sus títulos
+      const t = 0.4;
+      const lx = (1 - t) * (1 - t) * p0.x + 2 * t * (1 - t) * cx + t * t * p1.x; const ly = (1 - t) * (1 - t) * p0.y + 2 * t * (1 - t) * cy + t * t * p1.y;
+      const label = svgEl('text', { x: lx, y: ly + 3, class: `pg-label${hl ? ' hl' : ''}${sel && !hl ? ' dim' : ''}`, 'text-anchor': 'middle' }, e.c.title.length > 16 ? `${e.c.title.slice(0, 15)}…` : e.c.title);
+      label.append(svgEl('title', {}, `${proyName(e.from)} → ${proyName(e.to)}\n«${e.c.title}»${e.c.descripcion ? `\n${e.c.descripcion}` : ''}\nClic: editar`));
+      label.addEventListener('click', () => conModal(e.c));
+      labelLayer.append(label);
+    }
+    svg.append(edgeLayer);
+    const nodeLayer = svgEl('g', {});
+    for (const p of ps) {
+      const q = pos.get(p.id);
+      const linked = sel && edges.some((e) => (e.from === sel && e.to === p.id) || (e.to === sel && e.from === p.id));
+      const n = svgEl('g', { class: `pg-node${sel === p.id ? ' sel' : ''}${sel && sel !== p.id && !linked ? ' dim' : ''}`, transform: `translate(${q.x - NW / 2},${q.y - NH / 2})`, tabindex: 0, role: 'button', 'aria-label': p.title });
+      const full = `${p.icon || '📁'} ${p.title}`;
+      n.append(svgEl('rect', { width: NW, height: NH, rx: 8 }),
+        svgEl('text', { x: NW / 2, y: NH / 2 + 4, 'text-anchor': 'middle' }, full.length > 15 ? `${full.slice(0, 14)}…` : full),
+        svgEl('title', {}, `${p.title}${p.descripcion ? `\n${p.descripcion.slice(0, 160)}` : ''}\nClic: resaltar · doble clic: editar`));
+      const ni = issuesOf(p.id);
+      if (ni) n.append(svgEl('text', { x: NW - 6, y: 11, 'text-anchor': 'end', class: 'pg-badge' }, `🎫${ni}`));
+      n.addEventListener('click', () => { proySel = proySel === p.id ? null : p.id; renderProy(); });
+      n.addEventListener('dblclick', () => proyModal(p));
+      n.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); proySel = proySel === p.id ? null : p.id; renderProy(); } });
+      nodeLayer.append(n);
+    }
+    svg.append(nodeLayer, labelLayer);
+    return { svg, edges, sel };
+  }
+  function proyViewGrafo(all) {
+    if (!all.length) return [h('div.empty-list', 'Sin proyectos. Crea uno con ＋ Nuevo.')];
+    const cons = proyConList();
+    const { svg, sel } = proyGraph(all, cons);
+    const shown = sel ? cons.filter((c) => c.from === sel || (c.to.type === 'proyecto' && c.to.id === sel)) : cons;
+    return [
+      h('p.muted.todo-hint', 'Cada flecha es una conexión (origen → destino) con su título. Clic en un proyecto: resalta sus conexiones · clic en el título de una flecha: editarla · doble clic en un proyecto: editarlo. Las conexiones con issues se ven en la pestaña Issues (🎫n en el proyecto).'),
+      h('div.pg-wrap', svg),
+      h('div.section-head', h('h4.grow', sel ? `Conexiones de ${proyName(sel)} (${shown.length})` : `Conexiones (${shown.length})`),
+        sel ? h('button.mini', { onclick: () => { proySel = null; renderProy(); } }, 'Ver todas') : null,
+        h('button.mini.primary', { onclick: () => conModal(null, { from: sel || undefined }) }, '＋ Conectar')),
+      shown.length ? h('div.proy-list', shown.map((c) => conRow(c, sel))) : h('div.empty-list', 'Sin conexiones. Con ＋ Conectar relacionas un proyecto con otro proyecto o con una issue (o pídeselo a la IA: «conecta el front con la API de autenticación»).')];
+  }
+  function proyViewIssues(all) {
+    if (proyIssues == null) { loadProyIssues(); return [h('div.empty-list', Bridge.ready ? 'Cargando issues…' : 'Bridge desconectado.')]; }
+    const cons = proyConList().filter((c) => c.to.type === 'issue');
+    const byIssue = new Map();
+    for (const c of cons) (byIssue.get(c.to.id) || byIssue.set(c.to.id, []).get(c.to.id)).push(c);
+    const local = new Map(proyIssues.map((i) => [i.id, i]));
+    const showAll = !!state.ui.proyIssuesAll;
+    const connected = [...byIssue.keys()].sort();
+    const free = proyIssues.filter((i) => !byIssue.has(i.id) && !i.closed);
+    const row = (id) => {
+      const i = local.get(id);
+      const l = byIssue.get(id) || [];
+      return h('div.proy.proy-iss', {
+        onclick: () => { if (i && modOn('internal.issues')) { issuesOpen = id; setRtab('issues'); } },
+        title: i ? `${i.title}\nClic: abrir en la pestaña Issues` : 'Esta issue no está en local/issues (solo se conoce por la conexión)',
+      },
+        h('div.proy-row', h('span.proy-ico', i ? issuePrio(i.priority).icon : '🎫'), h('b', id), h(`span.proy-title${i ? '' : '.muted'}`, i ? i.title : '(no está en local)'),
+          i ? h('span.muted', i.closed ? '✓' : i.estado || '') : null,
+          h('button.mini', { title: 'Conectar esta issue a un proyecto', onclick: (e) => { e.stopPropagation(); conModal(null, { type: 'issue', to: id }); } }, '＋')),
+        l.length ? h('div.proy-list.proy-iss-cons', l.map((c) => h('div.proy-item.con-item', { title: c.descripcion || '' }, h('span.con-dir', '←'), h('span.con-txt', proyName(c.from)), h('span.con-title', `«${c.title}»`), c.descripcion ? h('span.muted.con-desc', ` ${c.descripcion}`) : null, h('span.grow'),
+          h('button.mini', { onclick: (e) => { e.stopPropagation(); conModal(c); } }, '✎'), h('button.mini', { onclick: (e) => { e.stopPropagation(); conDelete(c); } }, '✕')))) : null);
+    };
+    return [
+      h('p.muted.todo-hint', 'Las issues conectadas a algún proyecto, con quién las conecta y por qué. Clic en una: abrirla en la pestaña Issues.'),
+      h('div.section-head', h('h4.grow', `Issues conectadas (${connected.length})`),
+        h('button.mini', { title: 'Recargar las issues locales', onclick: () => loadProyIssues() }, '⟳'),
+        h('button.mini.primary', { onclick: () => conModal(null, { type: 'issue' }) }, '＋ Conectar issue')),
+      proyIssuesErr ? h('div.empty-list', `No se pudieron leer las issues locales: ${proyIssuesErr}`) : null,
+      connected.length ? h('div.proy-listing', connected.map(row)) : h('div.empty-list', 'Ninguna issue conectada todavía.'),
+      free.length ? h('div.section-head', h('h4.grow', `Issues locales abiertas sin conectar (${free.length})`),
+        h('button.mini', { onclick: () => { state.ui.proyIssuesAll = !showAll; save(); renderProy(); } }, showAll ? 'Ocultar' : 'Ver')) : null,
+      showAll && free.length ? h('div.proy-listing', free.map((i) => row(i.id))) : null,
+    ];
+  }
+  function renderProyTab() {
+    const all = proyList();
+    const at = activeTerm();
+    const atProy = at ? proyOfSession(at.sid) : null;
+    let view = state.ui.proyView;
+    if (!PROY_VIEWS.some((v) => v[0] === view)) view = 'sesiones';
+    const head = section(`Proyectos${all.length ? ` (${all.length})` : ''}`,
+      view === 'sesiones' && all.length && at && isAgentTerm(at) ? h('button.mini', { title: `Asignar la sesión activa «${termTitle(at)}» a un proyecto`, onclick: (e) => { e.stopPropagation(); popMenu(e, all.map((p) => ({ label: `${atProy && atProy.id === p.id ? '✓ ' : ''}${p.icon || '📁'} ${p.title}`, action: () => proyAssignActive(p) }))); } }, '🤖 Asignar sesión…') : null,
+      h('button.mini.primary', { title: 'Nuevo proyecto', onclick: (e) => { e.stopPropagation(); proyModal(null); } }, '＋ Nuevo'));
+    const tabs = h('div.proy-views', { role: 'tablist' }, PROY_VIEWS.map(([k, label]) => h(`button.mini${view === k ? '.primary' : ''}`, { role: 'tab', 'aria-selected': view === k ? 'true' : 'false', onclick: () => { state.ui.proyView = k; save(); renderProy(); } }, label)));
+    if (!proyInfo) { if (Bridge.ready) loadProy(); return [head, h('div.empty-list', Bridge.ready ? 'Cargando…' : 'Bridge desconectado.')]; }
+    if (proyInfo.error) return [head, h('div.empty-list', proyInfo.error)];
+    const body = view === 'proyectos' ? proyViewGrafo(all) : view === 'issues' ? proyViewIssues(all) : proyViewSesiones(all, at, atProy);
+    return [head, tabs, ...body];
+  }
+  Bridge.on('proyectos', () => loadProy());
 
   // ---------- Mensajes (pestaña del panel derecho): para personas y de pull requests ----------
   // La IA los guarda con frap-msg (skill frap-mensajes) en local/mensajes/mensajes.json, vinculados a su sesión.
@@ -13114,6 +13609,8 @@
       { key: 'right.remote', rtab: 'remote', icon: '📱', name: 'Remoto', desc: 'Usar FRAP desde el celular escaneando un QR (Wi-Fi local o túnel): chatear con la IA, aprobar permisos y Mensajes. Apagado por defecto' },
       { key: 'right.capture', rtab: 'capture', icon: '📸', name: 'Captura', desc: 'Fotos de la pantalla (región, recortar, zoom, lápiz) y videos (pausar, continuar, detener) en local/capturas; varias pantallas a la vez' },
       { key: 'right.msgs', rtab: 'msgs', icon: '✉️', name: 'Mensajes', desc: 'Mensajes que la IA redacta para personas y de pull requests: filtrar, editar, copiar (WhatsApp) y marcar enviados (skill frap-mensajes)' },
+      { key: 'right.proyectos', rtab: 'proyectos', icon: '🗂️', name: 'Proyectos', desc: 'Título, ícono, descripción, carpeta, repositorios de git, personas y sesiones de cada proyecto; la IA lo lee y asigna con la skill frap-proyectos',
+      },
       { key: 'right.todos', rtab: 'todos', icon: '📌', name: 'Pendientes', desc: 'Cosas por hacer con prioridad, estado y dependencias, vinculadas a su sesión de IA (skill frap-pendientes)' },
       { key: 'right.tunnels', rtab: 'tunnels', icon: '🚇', name: 'Túneles', desc: 'Compartir por URL pública un puerto, una IP o un archivo' },
       { key: 'right.voice', icon: '🎤', name: 'Voz (Hablar)', desc: 'Dictado a la IA, abajo del panel (Alt+Shift+V)' },
@@ -13163,6 +13660,8 @@
     loadTeam();
     syncTodosSkill();
     loadTodos();
+    syncProySkill();
+    loadProy();
     syncMsgsSkill();
     loadMsgs();
     alertsSync();
@@ -13766,7 +14265,8 @@
   // ======================================================================
   // Estado de cada una (terminada · en espera · trabajando · inactiva · cerrada), modelo (claude), lo último que se ve en
   // la terminal, sus procesos y conexiones. Clic en una tarjeta: va a esa sesión. Se refresca solo mientras está abierto.
-  const visor = { el: null, timer: null, procs: {}, models: new Map(), filter: 'all', q: '', person: '', section: '' }; // person/section: '' todas · id · '-' sin asignar / sin sección
+  const visor = { el: null, timer: null, procs: {}, models: new Map(), filter: 'all', q: '', person: '', section: '', view: 'sesiones' }; // view: sesiones · proyectos · issues
+  proyOnChange = () => { if (visor.el && visor.view !== 'sesiones') visorRender(); }; // person/section: '' todas · id · '-' sin asignar / sin sección
   const VISOR_STATES = {
     waiting: { label: 'En espera', ico: '●', order: 0 },
     done: { label: 'Terminada', ico: '✓', order: 1 },
@@ -13819,12 +14319,14 @@
   }
   function openVisor() {
     if (visor.el) { closeVisor(); return; }
+    visor.view = ['sesiones', 'proyectos', 'issues'].includes(state.ui.visorView) ? state.ui.visorView : 'sesiones';
     visor.el = h('div#visor', { role: 'dialog', 'aria-label': 'FRAP Visor' });
     document.body.append(visor.el);
     document.addEventListener('keydown', visorKey, true);
     visorRender();
     visorPoll();
     if (!teamInfo && Bridge.ready && teamOn()) loadTeam().then(visorRender).catch(() => {});
+    if (visor.view !== 'sesiones') loadProy(true);
   }
   function closeVisor() {
     clearTimeout(visor.timer);
@@ -13956,8 +14458,32 @@
         h('span.grow'),
         rows.length ? h('span', `${cpu.toFixed(0)}% CPU · ${fmtMem(mem)}`) : null));
   }
+  /** Pestañas del visor: Sesiones (las tarjetas) · Proyectos (grafo de conexiones) · Issues (las conectadas a proyectos). */
+  const VISOR_VIEWS = [['sesiones', '🤖', 'Sesiones'], ['proyectos', '🕸️', 'Proyectos'], ['issues', '🎫', 'Issues']];
+  function visorViewTabs() {
+    return h('div.visor-views', { role: 'tablist' }, VISOR_VIEWS.map(([k, ico, label]) => h(`button.visor-v${visor.view === k ? '.on' : ''}`, {
+      role: 'tab', 'aria-selected': visor.view === k ? 'true' : 'false',
+      onclick: () => { visor.view = k; state.ui.visorView = k; save(); if (k !== 'sesiones') loadProy(true); visorRender(); },
+    }, h('span', ico), h('span', label))));
+  }
+  /** Proyectos e Issues a pantalla completa (lo mismo que la pestaña Proyectos del panel derecho, con más espacio). */
+  function visorRenderProy() {
+    const all = proyList();
+    const nodes = !proyInfo ? [h('div.visor-empty', Bridge.ready ? 'Cargando…' : 'Bridge desconectado.')]
+      : proyInfo.error ? [h('div.visor-empty', proyInfo.error)]
+        : visor.view === 'proyectos' ? proyViewGrafo(all) : proyViewIssues(all);
+    visor.el.replaceChildren(
+      h('div.visor-top',
+        h('div.visor-brand', h('span.visor-eye', '👁'), h('div', h('b', 'FRAP Visor'), h('span.muted', visor.view === 'proyectos' ? `${all.length} proyecto(s) · ${proyConList().length} conexión(es)` : `${new Set(proyConList().filter((c) => c.to.type === 'issue').map((c) => c.to.id)).size} issue(s) conectadas`))),
+        visorViewTabs(),
+        h('span.grow'),
+        h('button.mini.primary', { title: 'Nuevo proyecto', onclick: () => proyModal(null) }, '＋ Proyecto'),
+        h('button.visor-close', { title: 'Cerrar el visor (Esc)', onclick: closeVisor }, '✕')),
+      h('div.visor-pane', h('div.visor-pane-in', ...nodes)));
+  }
   function visorRender(focusQ) {
     if (!visor.el) return;
+    if (visor.view !== 'sesiones') { visorRenderProy(); return; }
     const all = [...terms.values()].filter((t) => termKind(t) !== 'action');
     const count = (k) => all.filter((t) => visorState(t) === k).length;
     const words = visor.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -13996,6 +14522,7 @@
     visor.el.replaceChildren(
       h('div.visor-top',
         h('div.visor-brand', h('span.visor-eye', '👁'), h('div', h('b', 'FRAP Visor'), h('span.muted', `${all.length} sesión(es) abiertas`))),
+        visorViewTabs(),
         h('div.visor-filters',
           chip('all', `Todas ${all.length}`),
           chip('waiting', `● En espera ${count('waiting')}`),
@@ -14148,6 +14675,8 @@
     loadTeam();
     syncTodosSkill(true);
     loadTodos();
+    syncProySkill(true);
+    loadProy();
     syncMsgsSkill(true);
     msgsInfo = null;
     loadMsgs();
