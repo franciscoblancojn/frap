@@ -7315,7 +7315,7 @@
     return { d, mid };
   }
   /** Exporta el grafo a un .html suelto (sin dependencias): solo se mira; rueda = zoom, arrastrar = mover. */
-  function pgExportHtml(svg, vp, title) {
+  function pgExportHtml(svg, vp, title, info) {
     const cs = getComputedStyle(document.documentElement);
     const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
     const col = { bg: v('--bg', '#0f1115'), bg2: v('--bg-2', '#14171c'), bg3: v('--bg-3', '#1a1e25'), fg: v('--fg', '#e6e8eb'), fg2: v('--fg-2', '#aab0b8'), fg3: v('--fg-3', '#6b727c'), line: v('--line', '#2a2f38'), accent: v('--accent', '#6ea8ff') };
@@ -7337,6 +7337,14 @@
 .pg-label{fill:${col.fg2};font-size:10.5px;paint-order:stroke;stroke:${col.bg2};stroke-width:4px;stroke-linejoin:round}
 #h{position:fixed;left:12px;bottom:10px;font-size:11px;color:${col.fg3};pointer-events:none}
 #t{position:fixed;left:12px;top:10px;font-weight:600;color:${col.fg2}}
+.pg-node{cursor:pointer}.pg-node:hover rect{stroke:${col.accent}}
+#m{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:5}#m.on{display:flex}
+#m .box{background:${col.bg3};border:1px solid ${col.line};border-radius:12px;width:min(640px,92vw);max-height:84vh;overflow:auto;padding:18px 22px;box-shadow:0 18px 50px #000a}
+#m h2{margin:0 0 4px;font-size:18px}#m .d{color:${col.fg2};white-space:pre-wrap;margin:6px 0 10px}
+#m h3{margin:14px 0 5px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:${col.fg3}}
+#m ul{margin:0;padding:0;list-style:none}#m li{padding:4px 0;border-bottom:1px solid ${col.line}55;word-break:break-word}#m li small{color:${col.fg3}}
+#m a{color:${col.accent}}#m .tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:999px;border:1px solid ${col.line};color:${col.fg2};margin-right:6px}
+#m .x{float:right;background:none;border:0;color:${col.fg2};font-size:18px;cursor:pointer}
 #b{position:fixed;right:12px;top:10px;display:flex;gap:4px}#b button{background:${col.bg3};color:${col.fg};border:1px solid ${col.line};border-radius:6px;padding:4px 10px;cursor:pointer}`;
     const js = `(function(){var c=document.getElementById('c'),vp=document.getElementById('vp'),sv=c.querySelector('svg');
 var vb=sv.getAttribute('viewBox').split(' ').map(Number),k=1,tx=0,ty=0;
@@ -7345,14 +7353,29 @@ function scale(){var r=sv.getBoundingClientRect();return Math.min(r.width/vb[2],
 function pt(e){var r=sv.getBoundingClientRect(),s=scale();return{x:vb[0]+(e.clientX-r.left-(r.width-vb[2]*s)/2)/s,y:vb[1]+(e.clientY-r.top-(r.height-vb[3]*s)/2)/s};}
 function zoom(p,f){var nk=Math.max(.1,Math.min(6,k*f));tx=p.x-(p.x-tx)*nk/k;ty=p.y-(p.y-ty)*nk/k;k=nk;ap();}
 c.addEventListener('wheel',function(e){e.preventDefault();zoom(pt(e),Math.exp(-Math.max(-25,Math.min(25,e.deltaY*(e.deltaMode?8:1)))*.01));},{passive:false});
-var d=null;c.addEventListener('pointerdown',function(e){d={x:e.clientX,y:e.clientY,tx:tx,ty:ty};c.classList.add('g');c.setPointerCapture(e.pointerId);});
-c.addEventListener('pointermove',function(e){if(!d)return;var s=scale();tx=d.tx+(e.clientX-d.x)/s;ty=d.ty+(e.clientY-d.y)/s;ap();});
-function up(){d=null;c.classList.remove('g');}c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+var d=null,mv=false;c.addEventListener('pointerdown',function(e){mv=false;d={x:e.clientX,y:e.clientY,tx:tx,ty:ty,n:e.target.closest&&e.target.closest('.pg-node')};c.classList.add('g');c.setPointerCapture(e.pointerId);});
+c.addEventListener('pointermove',function(e){if(!d)return;if(Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>4)mv=true;var s=scale();tx=d.tx+(e.clientX-d.x)/s;ty=d.ty+(e.clientY-d.y)/s;ap();});
+function up(e){var n=d&&d.n;d=null;c.classList.remove('g');if(n&&!mv&&e.type==='pointerup')show(n.getAttribute('data-id'));}c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+
+var M=document.getElementById('m'),box=M.firstChild;
+function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n;}
+function sec(t,items){if(!items.length)return;box.append(el('h3',0,t));var u=el('ul');items.forEach(function(f){var li=el('li');f(li);u.append(li);});box.append(u);}
+function close(){M.classList.remove('on');}
+function show(id){var p=INFO[id];if(!p)return;box.replaceChildren();var x=el('button','x','✕');x.onclick=close;box.append(x,el('h2',0,(p.icon||'📁')+' '+p.title));
+if(p.descripcion)box.append(el('div','d',p.descripcion));
+sec('Carpetas',p.carpetas.map(function(c){return function(li){li.textContent=c;};}));
+sec('Repositorios',p.repos.map(function(r){return function(li){if(r.web){var a=el('a',0,r.url);a.href=r.web;a.target='_blank';a.rel='noopener';li.append(a);}else li.textContent=r.url;if(r.nota)li.append(el('small',0,' — '+r.nota));};}));
+sec('Servidores',p.servidores.map(function(v){return function(li){li.append(el('span','tag',v.tipo),document.createTextNode(v.name));if(v.nota)li.append(el('small',0,' — '+v.nota));};}));
+sec('Personas',p.personas.map(function(q){return function(li){li.textContent=q.name+(q.role?' — '+q.role:'');};}));
+sec('Conexiones',p.conexiones.map(function(q){return function(li){li.append(el('span','tag',q.dir),document.createTextNode(q.otro+' «'+q.title+'»'));if(q.descripcion)li.append(el('small',0,' — '+q.descripcion));};}));
+if(p.sesiones)box.append(el('h3',0,'Sesiones de IA'),el('div',0,p.sesiones+' sesión(es) asignada(s)'));
+M.classList.add('on');}
+M.addEventListener('click',function(e){if(e.target===M)close();});document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
 document.getElementById('in').onclick=function(){var r=sv.getBoundingClientRect();zoom(pt({clientX:r.left+r.width/2,clientY:r.top+r.height/2}),1.25);};
 document.getElementById('out').onclick=function(){var r=sv.getBoundingClientRect();zoom(pt({clientX:r.left+r.width/2,clientY:r.top+r.height/2}),.8);};
 document.getElementById('fit').onclick=function(){k=1;tx=0;ty=0;ap();};})();`;
     const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return `<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>\n<div id="c">${svgText}</div>\n<div id="t">${esc(title)}</div><div id="b"><button id="out" title="Alejar">−</button><button id="in" title="Acercar">＋</button><button id="fit">Ajustar</button></div>\n<div id="h">Rueda: zoom · arrastra para mover · solo lectura</div>\n<script>${js}</script></body></html>\n`;
+    return `<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>\n<div id="c">${svgText}</div>\n<div id="t">${esc(title)}</div><div id="b"><button id="out" title="Alejar">−</button><button id="in" title="Acercar">＋</button><button id="fit">Ajustar</button></div>\n<div id="h">Rueda: zoom · arrastra para mover · clic en un proyecto para ver su información · solo lectura</div>\n<div id="m"><div class="box"></div></div>\n<script>var INFO=${JSON.stringify(info || {}).replace(/</g, '\\u003c')};${js}</script></body></html>\n`;
   }
   /**
    * Visor → Proyectos: lienzo a todo el alto con el grafo y, debajo, las conexiones en un panel plegable. La posición de cada
@@ -7533,9 +7556,21 @@ document.getElementById('fit').onclick=function(){k=1;tx=0;ty=0;ap();};})();`;
       h('button.mini', { title: 'Volver al orden automático (olvida las posiciones que moviste)', onclick: () => { st.pos = {}; save(); paint(); requestAnimationFrame(fit); toast('Posiciones restablecidas', 'ok'); } }, '↺ Ordenar'),
       modeBtn, searchIn,
       h('button.mini.primary', { title: 'Conectar un proyecto con otro proyecto o una issue', onclick: () => conModal(null, { from: proySel || undefined }) }, '＋ Conectar'));
-    const exportBtn = h('button.mini.pg-export', { title: 'Descargar el grafo como un .html suelto (solo lectura, con zoom y mover con el ratón)', onclick: () => {
+    const exportBtn = h('button.mini.pg-export', { title: 'Descargar el grafo como un .html suelto (solo lectura; clic en un proyecto abre su información, rueda hace zoom y arrastrar mueve)', onclick: async () => {
+      if (!teamInfo) await loadTeam();
       const stamp = new Date().toISOString().slice(0, 10);
-      const html = pgExportHtml(svg, vp, `Grafo de proyectos · ${stamp}`);
+      const info = {};
+      for (const p of all) {
+        info[p.id] = { title: p.title, icon: p.icon || '', descripcion: p.descripcion || '', carpetas: p.carpetas || [],
+          repos: (p.repos || []).map((r) => ({ url: r.url, nota: r.nota || '', web: repoWebUrl(r.url) || '' })),
+          servidores: (p.servidores || []).map((x) => ({ name: x.name, tipo: srvTipoLabel(x.tipo), nota: x.nota || '' })),
+          personas: (p.people || []).map((id) => teamPerson(id)).filter(Boolean).map((x) => ({ name: x.name, role: x.role || '' })),
+          sesiones: (p.sessions || []).length,
+          conexiones: cons.filter((c) => c.from === p.id || (c.to.type === 'proyecto' && c.to.id === p.id)).map((c) => (c.from === p.id
+            ? { dir: '→', otro: c.to.type === 'issue' ? `🎫 ${c.to.id}` : proyName(c.to.id), title: c.title, descripcion: c.descripcion || '' }
+            : { dir: '←', otro: proyName(c.from), title: c.title, descripcion: c.descripcion || '' })) };
+      }
+      const html = pgExportHtml(svg, vp, `Grafo de proyectos · ${stamp}`, info);
       const a = h('a', { href: URL.createObjectURL(new Blob([html], { type: 'text/html' })), download: `grafo-proyectos-${stamp}.html` });
       document.body.append(a); a.click(); a.remove();
       toast('Grafo exportado', 'ok');
