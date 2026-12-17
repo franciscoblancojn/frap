@@ -1889,7 +1889,6 @@ div.vc-tail { font-family: var(--sans); font-size: 11.5px; }
 .proy-sess-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
 
 /* Proyectos: pestañas del visor, grafo y conexiones */
-.proy-views { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 8px; }
 .pg-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); padding: 4px; margin-bottom: 8px; max-height: 60vh; }
 .pg-svg { display: block; margin: 0 auto; font: 11.5px var(--sans, system-ui, sans-serif); }
 .pg-node { cursor: pointer; outline: none; }
@@ -1899,7 +1898,7 @@ div.vc-tail { font-family: var(--sans); font-size: 11.5px; }
 .pg-node.sel rect { stroke: var(--accent); stroke-width: 2.2; }
 .pg-node.dim { opacity: .45; }
 .pg-badge { font-size: 9.5px; fill: var(--fg-2) !important; }
-.pg-edge { fill: none; stroke: var(--fg-3); stroke-width: 1.4; }
+.pg-edge { fill: none; stroke: var(--fg-3); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 .pg-edge.hl { stroke: var(--accent); stroke-width: 2; }
 .pg-edge.dim { opacity: .35; }
 .pg-arrow { fill: var(--fg-3); }
@@ -1923,9 +1922,7 @@ div.vc-tail { font-family: var(--sans); font-size: 11.5px; }
 #visor button.visor-v.on { background: color-mix(in srgb, var(--accent) 22%, var(--bg-3)); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
 .visor-pane { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 22px 30px; }
 .visor-pane-in { max-width: 1100px; margin: 0 auto; }
-.visor-pane .pg-wrap { max-height: none; }
 .visor-pane .proy-listing { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 8px; }
-.visor-pane .pg-svg { zoom: 1.3; }
 
 /* Proyectos: listas editables del modal y etiquetas de servidor */
 .proy-rows { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
@@ -1938,3 +1935,39 @@ div.vc-tail { font-family: var(--sans); font-size: 11.5px; }
 .srv-tag.qa { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
 .srv-tag.pruebas { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .srv-tag.produccion { color: var(--err); border-color: color-mix(in srgb, var(--err) 55%, var(--line)); }
+
+/* Visor → Proyectos: lienzo a todo el alto, tipo Figma */
+.visor-pane.graph { overflow: hidden; padding: 12px 16px 14px; display: flex; }
+.visor-pane.graph .visor-pane-in { max-width: none; width: 100%; margin: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.pg-canvas { position: relative; flex: 1 1 auto; min-height: 220px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background-color: var(--bg-2); background-image: radial-gradient(color-mix(in srgb, var(--fg-3) 28%, transparent) 1px, transparent 1px); background-size: 22px 22px; cursor: grab; touch-action: none; }
+.pg-canvas.panning { cursor: grabbing; }
+.pg-canvas .pg-svg { display: block; width: 100%; height: 100%; margin: 0; user-select: none; -webkit-user-select: none; }
+.pg-canvas .pg-node { cursor: pointer; }
+.pg-canvas .pg-node:active { cursor: grabbing; }
+.pg-tools { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--bg-3) 92%, transparent); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.pg-zoom { min-width: 42px; text-align: center; font-size: 11.5px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.pg-tip { position: absolute; left: 12px; bottom: 8px; font-size: 11px; color: var(--fg-3); pointer-events: none; }
+.pg-low .pg-label:not(.hl) { display: none; }
+.pg-cons { flex: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); }
+.pg-cons > summary { cursor: pointer; padding: 7px 12px; font-size: 12px; font-weight: 600; color: var(--fg-2); display: flex; align-items: center; gap: 10px; list-style: none; }
+.pg-cons > summary::-webkit-details-marker { display: none; }
+.pg-cons > summary::before { content: '▸'; color: var(--fg-3); }
+.pg-cons[open] > summary::before { content: '▾'; }
+.pg-cons > summary > button { margin-left: auto; }
+.pg-cons-body { max-height: 34vh; overflow-y: auto; padding: 4px 12px 10px; }
+
+.pg-label { paint-order: stroke; stroke: var(--bg-2); stroke-width: 4px; stroke-linejoin: round; }
+.pg-export { position: absolute; top: 10px; right: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--bg-3) 92%, transparent); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+
+/* Grafo de proyectos: muchas conexiones (flechas curvas, banda de sin conexiones, búsqueda, color por tipo) */
+.pg-svg.pg-dense .pg-edge { stroke-width: 1; opacity: .5; }
+.pg-svg.pg-dense .pg-edge.hl { stroke-width: 2; opacity: 1; }
+.pg-svg.pg-dense .pg-edge.dim { opacity: .07; }
+.pg-edge.in { stroke: var(--ok); }
+.pg-arrow.in { fill: var(--ok); }
+.pg-label.in { fill: var(--ok); }
+.pg-node.hit rect:first-child { stroke: var(--accent); stroke-width: 2; }
+.pg-node.dim { opacity: .3; }
+.pg-band { fill: var(--fg-2); font-size: 12px; font-weight: 600; }
+.pg-band-line { stroke: var(--line); stroke-width: 1; stroke-dasharray: 4 4; }
+.pg-q { width: 150px; padding: 3px 8px; font-size: 11.5px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }

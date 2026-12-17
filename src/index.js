@@ -7048,7 +7048,7 @@
           h('button.mini', { onclick: (e) => { e.stopPropagation(); copyText(proyContextText(p)); toast('Contexto copiado', 'ok'); } }, '📋 Copiar contexto'))) : null);
     });
     return [
-      h('p.muted.todo-hint', 'El contexto de cada proyecto para la IA: carpeta, repositorios, personas y sesiones. Dile a una sesión «asigna esta sesión al proyecto X» o «asigna a Juan a este proyecto» (skill frap-proyectos); ella lee el contexto con frap-proyecto contexto.'),
+      h('p.muted.todo-hint', 'El contexto de cada proyecto para la IA: carpeta, repositorios, personas y sesiones. Dile a una sesión «asigna esta sesión al proyecto X» o «asigna a Juan a este proyecto» (skill frap-proyectos); ella lee el contexto con frap-proyecto contexto. El grafo de conexiones y las issues están en el FRAP Visor (👁).'),
       rows.length ? h('div.proy-listing', rows) : h('div.empty-list', 'Sin proyectos. Crea uno con ＋ Nuevo o pídele a la IA «crea el proyecto X».')];
   }
   // ----- Conexiones (modelo interno): proyecto → otro proyecto o issue, con título y descripción -----
@@ -7121,7 +7121,6 @@
   }
 
   // ----- Visor: pestañas Sesiones · Proyectos (grafo) · Issues -----
-  const PROY_VIEWS = [['sesiones', '🤖 Sesiones'], ['proyectos', '🕸️ Proyectos'], ['issues', '🎫 Issues']];
   let proySel = null; // proyecto seleccionado en el grafo
   let proyIssues = null; // issues locales (issues.list) para la pestaña Issues; null = aún no se cargaron
   let proyIssuesErr = null;
@@ -7138,120 +7137,416 @@
     for (const k of kids.flat()) if (k != null) el.append(k);
     return el;
   }
+  // ----- Grafo de proyectos: lienzo tipo Figma (rueda = mover, Ctrl+rueda = zoom, arrastrar el fondo = mover, arrastrar un proyecto = reubicarlo) -----
+  const PG = { NW: 150, NH: 38, GX: 34, GY: 110, COLS: 10, ISO_GAP: 110, DENSE: 40, KMIN: 0.1, KMAX: 3 };
   /**
-   * Diseño por capas (de arriba abajo): cada proyecto en la fila de su camino más largo desde un origen; los ciclos no
-   * lo rompen (se acota el número de pasadas). Dentro de la fila se ordena por la posición media de sus padres.
-   * → {pos: Map(id → {x, y, rank}), w, h}
+   * Orden automático (de arriba abajo): cada proyecto en la fila de su camino más largo desde un origen —las flechas que cierran
+   * un ciclo no cuentan—; dentro de cada fila se ordena con varias pasadas de la posición media de sus vecinos (hacia abajo y hacia
+   * arriba) para que se crucen menos flechas; el aire entre filas crece con las flechas que salen de ellas y las filas largas se
+   * parten en líneas de 10. Los proyectos sin conexiones van aparte, en una banda al final (pos.iso = { y, n }).
+   * → Map(id → {x, y}) con los centros.
    */
-  function proyLayout(ps, edges, NW, NH, GX, GY) {
-    // flechas de retorno (las que cierran un ciclo) no cuentan para las filas: se detectan con una búsqueda en profundidad
+  function proyLayout(ps, edges) {
+    const { NW, NH, GX, GY, COLS } = PG;
     const adj = new Map(ps.map((p) => [p.id, []]));
     for (const e of edges) adj.get(e.from).push(e);
-    const state = new Map(); // 1 = en curso, 2 = terminado
+    const mark = new Map(); // 1 = en curso, 2 = terminado
     const fwd = [];
     const dfs = (id) => {
-      state.set(id, 1);
+      mark.set(id, 1);
       for (const e of adj.get(id)) {
-        if (state.get(e.to) === 1) { e.back = true; continue; }
+        if (mark.get(e.to) === 1) continue; // flecha de retorno
         fwd.push(e);
-        if (!state.has(e.to)) dfs(e.to);
+        if (!mark.has(e.to)) dfs(e.to);
       }
-      state.set(id, 2);
+      mark.set(id, 2);
     };
-    for (const p of ps) if (!state.has(p.id)) dfs(p.id);
+    for (const p of ps) if (!mark.has(p.id)) dfs(p.id);
     const rank = new Map(ps.map((p) => [p.id, 0]));
     for (let pass = 0; pass < ps.length; pass++) {
       let ch = false;
       for (const e of fwd) { const r = rank.get(e.from) + 1; if (r > rank.get(e.to)) { rank.set(e.to, r); ch = true; } }
       if (!ch) break;
     }
-    const isolated = ps.filter((p) => !edges.some((e) => e.from === p.id || e.to === p.id));
-    const linked = ps.filter((p) => !isolated.includes(p));
+    const touched = new Set(); const nbr = new Map(ps.map((p) => [p.id, []]));
+    for (const e of edges) { touched.add(e.from); touched.add(e.to); nbr.get(e.from).push(e.to); nbr.get(e.to).push(e.from); }
+    const isolated = ps.filter((p) => !touched.has(p.id)).sort((a, c) => String(a.title).localeCompare(String(c.title)));
     const rows = [];
-    for (const p of linked) (rows[rank.get(p.id)] = rows[rank.get(p.id)] || []).push(p);
-    if (isolated.length) rows.push(isolated); // los sin conexiones, juntos al final
+    for (const p of ps) if (touched.has(p.id)) (rows[rank.get(p.id)] = rows[rank.get(p.id)] || []).push(p);
     const dense = rows.filter(Boolean);
-    const maxN = Math.max(1, ...dense.map((r) => r.length));
-    const W = maxN * NW + (maxN + 1) * GX;
+    // orden inicial estable: más conectados primero y luego por nombre; después, pasadas de posición media de los vecinos
+    for (const row of dense) row.sort((a, c) => (nbr.get(c.id).length - nbr.get(a.id).length) || String(a.title).localeCompare(String(c.title)));
+    const idx = new Map();
+    const setIdx = (row) => row.forEach((p, i) => idx.set(p.id, row.length > 1 ? i / (row.length - 1) : 0.5));
+    dense.forEach(setIdx);
+    const sweep = (row, ri, dir) => {
+      const rk = (id) => rank.get(id);
+      const key = (p) => {
+        const ns = nbr.get(p.id).filter((id) => (dir > 0 ? rk(id) < ri : rk(id) > ri));
+        return ns.length ? ns.reduce((a, id) => a + idx.get(id), 0) / ns.length : idx.get(p.id);
+      };
+      const k = new Map(row.map((p) => [p.id, key(p)]));
+      row.sort((a, c) => (k.get(a.id) - k.get(c.id)) || (idx.get(a.id) - idx.get(c.id)));
+      setIdx(row);
+    };
+    // las filas están indexadas por su posición en `dense`, no por el rango; se trabaja con el rango real de cada una
+    const rankOfRow = dense.map((row) => rank.get(row[0].id));
+    for (let pass = 0; pass < 8; pass++) {
+      if (pass % 2 === 0) for (let i = 1; i < dense.length; i++) sweep(dense[i], rankOfRow[i], 1);
+      else for (let i = dense.length - 2; i >= 0; i--) sweep(dense[i], rankOfRow[i], -1);
+    }
+    const maxN = Math.min(COLS, Math.max(1, ...dense.map((r) => r.length), isolated.length ? Math.min(COLS, isolated.length) : 1));
+    const W = maxN * (NW + GX) - GX;
     const pos = new Map();
-    dense.forEach((row, ri) => {
-      if (ri > 0 && row !== isolated) { // barycenter: por la x media de sus padres ya colocados
-        const bx = (p) => { const xs = edges.filter((e) => e.to === p.id && pos.has(e.from)).map((e) => pos.get(e.from).x); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : W / 2; };
-        row.sort((a, b) => bx(a) - bx(b));
+    let y = NH / 2;
+    const place = (row, ri) => {
+      const outs = ri == null ? 0 : edges.filter((e) => rank.get(e.from) === ri).length;
+      const gap = GY + Math.min(110, outs * 2);
+      for (let i = 0; i < row.length; i += COLS) {
+        const line = row.slice(i, i + COLS);
+        const total = line.length * (NW + GX) - GX;
+        line.forEach((p, j) => pos.set(p.id, { x: (W - total) / 2 + NW / 2 + j * (NW + GX), y }));
+        y += NH + (i + COLS < row.length ? Math.round(GY * 0.55) : gap);
       }
-      const total = row.length * NW + (row.length - 1) * GX;
-      row.forEach((p, i) => pos.set(p.id, { x: (W - total) / 2 + NW / 2 + i * (NW + GX), y: GY / 2 + NH / 2 + ri * (NH + GY), rank: ri }));
-    });
-    return { pos, w: W, h: dense.length * (NH + GY) + GY / 2 };
+    };
+    dense.forEach((row, i) => place(row, rankOfRow[i]));
+    if (isolated.length) {
+      y += PG.ISO_GAP - GY * 0.4;
+      pos.iso = { y: y - NH / 2 - 34, n: isolated.length, x: 0, w: W };
+      place(isolated, null);
+    }
+    return pos;
   }
-  /** Grafo de proyectos con flechas (una por conexión proyecto → proyecto). */
-  function proyGraph(ps, cons) {
-    const NW = 112; const NH = 36; const GX = 18; const GY = 92;
-    const edges = cons.filter((c) => c.to.type === 'proyecto' && ps.some((p) => p.id === c.from) && ps.some((p) => p.id === c.to.id)).map((c) => ({ c, from: c.from, to: c.to.id }));
-    const { pos, w, h: H } = proyLayout(ps, edges, NW, NH, GX, GY);
-    const sel = proySel && ps.some((p) => p.id === proySel) ? proySel : null;
+  /** Color del borde izquierdo de cada proyecto: sale del ícono (proyectos del mismo tipo comparten color). */
+  const pgKindColor = (icon) => { let n = 0; for (const ch of String(icon || '·')) n = (n * 31 + ch.codePointAt(0)) % 360; return `hsl(${n} 62% 58%)`; };
+  /**
+   * Flecha curva (Bézier con tangentes verticales) de A a B, para cuando hay muchas conexiones: sale por abajo de A y entra por
+   * arriba de B (o al revés si B está más arriba); entre proyectos de la misma fila hace un arco por encima. outI/outN e inI/inN
+   * reparten los puntos de salida y de entrada a lo ancho del proyecto para que las flechas no se amontonen en un punto.
+   */
+  function pgCurve(A, B, outI, outN, inI, inN) {
+    const hh = PG.NH / 2; const hw = PG.NW / 2;
+    const spread = (c, i, n) => c + (n > 1 ? (i / (n - 1) - 0.5) * (PG.NW - 34) : 0);
+    if (Math.abs(B.y - A.y) > 4) {
+      const s = B.y > A.y ? 1 : -1;
+      const p0 = { x: spread(A.x, outI, outN), y: A.y + s * hh };
+      const p1 = { x: spread(B.x, inI, inN), y: B.y - s * hh };
+      const dy = Math.max(36, Math.abs(p1.y - p0.y) * 0.55);
+      return { d: `M${p0.x} ${p0.y} C${p0.x} ${p0.y + s * dy} ${p1.x} ${p1.y - s * dy} ${p1.x} ${p1.y}`, mid: { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 } };
+    }
+    const s = A.x < B.x ? 1 : -1;
+    const p0 = { x: A.x + s * hw, y: A.y }; const p1 = { x: B.x - s * hw, y: B.y };
+    const lift = Math.min(70, 24 + Math.abs(p1.x - p0.x) * 0.08);
+    return { d: `M${p0.x} ${p0.y} C${p0.x + s * 26} ${p0.y - lift} ${p1.x - s * 26} ${p1.y - lift} ${p1.x} ${p1.y}`, mid: { x: (p0.x + p1.x) / 2, y: p0.y - lift * 0.75 } };
+  }
+  /**
+   * Ruta ortogonal (solo tramos horizontales y verticales, como las flechas de Excalidraw) de un proyecto a otro. Se prueban
+   * recorridos «vertical-horizontal-vertical» (por un tronco horizontal a cierta altura) y «horizontal-vertical-horizontal»
+   * (por un tronco vertical), también rodeando por fuera (forma de C), y se elige el que cruza menos proyectos y es más corto.
+   * A, B: centros; off: desplazamiento de carril (flechas paralelas); rects: cajas de todos los proyectos (con holgura).
+   * → lista de puntos [{x, y}].
+   */
+  function pgRoute(ida, idb, A, B, off, rects) {
+    const hw = PG.NW / 2; const hh = PG.NH / 2; const GAP = 12;
+    const others = rects.filter((r) => r.id !== ida && r.id !== idb);
+    const hitsH = (y, xa, xb) => { const lo = Math.min(xa, xb); const hi = Math.max(xa, xb); let n = 0; for (const r of others) if (y > r.y0 && y < r.y1 && hi > r.x0 && lo < r.x1) n++; return n; };
+    const hitsV = (x, ya, yb) => { const lo = Math.min(ya, yb); const hi = Math.max(ya, yb); let n = 0; for (const r of others) if (x > r.x0 && x < r.x1 && hi > r.y0 && lo < r.y1) n++; return n; };
+    let best = null;
+    const consider = (pts, hits) => {
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y);
+      const cost = hits * 10000 + len + (pts.length - 2) * 6;
+      if (!best || cost < best.cost) best = { pts, cost };
+    };
+    const near = (v, c, span) => v >= c - span && v <= c + span;
+    // vertical → horizontal → vertical: el tronco a la altura y (fuera de las cajas de A y B)
+    const ax = A.x + off; const bx = B.x + off;
+    const ys = new Set([Math.round((A.y + B.y) / 2), Math.round(A.y - hh - GAP - 2), Math.round(A.y + hh + GAP + 2), Math.round(B.y - hh - GAP - 2), Math.round(B.y + hh + GAP + 2)]);
+    const ylo = Math.min(A.y, B.y) - 110; const yhi = Math.max(A.y, B.y) + 110;
+    for (const r of others) { const cy = (r.y0 + r.y1) / 2; if (cy >= ylo && cy <= yhi) for (const d of [hh + 14, hh + 36]) { ys.add(Math.round(cy - d)); ys.add(Math.round(cy + d)); } }
+    for (let y = Math.ceil(ylo / 14) * 14; y <= yhi; y += 14) ys.add(y); // además, una rejilla fina para colarse entre filas
+    for (const y of ys) {
+      const sa = y >= A.y + hh + GAP ? 1 : y <= A.y - hh - GAP ? -1 : 0;
+      const sb = y >= B.y + hh + GAP ? 1 : y <= B.y - hh - GAP ? -1 : 0;
+      if (!sa || !sb) continue;
+      const ya = A.y + sa * hh; const yb = B.y + sb * hh;
+      consider([{ x: ax, y: ya }, { x: ax, y }, { x: bx, y }, { x: bx, y: yb }], hitsV(ax, ya, y) + hitsH(y, ax, bx) + hitsV(bx, y, yb));
+    }
+    // horizontal → vertical → horizontal: el tronco en la columna x (fuera de las cajas de A y B)
+    const ay = A.y + off; const by = B.y + off;
+    const xs = new Set([Math.round((A.x + B.x) / 2), Math.round(A.x - hw - GAP - 2), Math.round(A.x + hw + GAP + 2), Math.round(B.x - hw - GAP - 2), Math.round(B.x + hw + GAP + 2)]);
+    const xlo = Math.min(A.x, B.x) - 110; const xhi = Math.max(A.x, B.x) + 110;
+    for (const r of others) { const cx = (r.x0 + r.x1) / 2; if (cx >= xlo && cx <= xhi) for (const d of [hw + 12]) { xs.add(Math.round(cx - d)); xs.add(Math.round(cx + d)); } }
+    for (let x = Math.ceil(xlo / 14) * 14; x <= xhi; x += 14) xs.add(x);
+    for (const x of xs) {
+      const sa = x >= A.x + hw + GAP ? 1 : x <= A.x - hw - GAP ? -1 : 0;
+      const sb = x >= B.x + hw + GAP ? 1 : x <= B.x - hw - GAP ? -1 : 0;
+      if (!sa || !sb) continue;
+      const xa = A.x + sa * hw; const xb = B.x + sb * hw;
+      consider([{ x: xa, y: ay }, { x, y: ay }, { x, y: by }, { x: xb, y: by }], hitsH(ay, xa, x) + hitsV(x, ay, by) + hitsH(by, x, xb));
+    }
+    return best ? best.pts : [{ x: A.x, y: A.y }, { x: B.x, y: B.y }];
+  }
+  /** Puntos → camino SVG con las esquinas redondeadas (radio r) y sin puntos repetidos ni colineales. Devuelve también el punto medio del tramo más largo. */
+  function pgPath(raw, r = 10, rects = [], lw = 70) {
+    const pts = [];
+    for (const p of raw) { if (!pts.length || Math.abs(p.x - pts[pts.length - 1].x) > 0.5 || Math.abs(p.y - pts[pts.length - 1].y) > 0.5) pts.push(p); }
+    for (let i = pts.length - 2; i > 0; i--) { const a = pts[i - 1]; const b = pts[i]; const c = pts[i + 1]; if ((a.x === b.x && b.x === c.x) || (a.y === b.y && b.y === c.y)) pts.splice(i, 1); }
+    let d = `M${pts[0].x} ${pts[0].y}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1]; const b = pts[i]; const c = pts[i + 1];
+      const l1 = Math.hypot(b.x - a.x, b.y - a.y); const l2 = Math.hypot(c.x - b.x, c.y - b.y);
+      const rr = Math.min(r, l1 / 2, l2 / 2);
+      d += ` L${b.x - ((b.x - a.x) / l1) * rr} ${b.y - ((b.y - a.y) / l1) * rr} Q${b.x} ${b.y} ${b.x + ((c.x - b.x) / l2) * rr} ${b.y + ((c.y - b.y) / l2) * rr}`;
+    }
+    d += ` L${pts[pts.length - 1].x} ${pts[pts.length - 1].y}`;
+    // el título va en el tramo más largo cuyo centro no tape ningún proyecto (si no hay, en el más largo)
+    const segs = [];
+    for (let i = 1; i < pts.length; i++) segs.push({ len: Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y), x: (pts[i].x + pts[i - 1].x) / 2, y: (pts[i].y + pts[i - 1].y) / 2 });
+    segs.sort((a, b) => b.len - a.len);
+    const free = (m) => !rects.some((q) => m.x + lw / 2 > q.x0 && m.x - lw / 2 < q.x1 && m.y + 7 > q.y0 && m.y - 7 < q.y1);
+    let mid = segs.find(free) || segs[0];
+    if (!free(mid) && segs[0].len > 60) { // desplaza a lo largo del tramo hasta encontrar hueco
+      const sg = segs[0]; const i = pts.findIndex((q, k) => k > 0 && Math.abs(Math.abs(q.x - pts[k - 1].x) + Math.abs(q.y - pts[k - 1].y) - sg.len) < 0.5);
+      const a = pts[i - 1]; const b = pts[i];
+      for (const t of [0.3, 0.7, 0.2, 0.8, 0.15, 0.85]) { const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; if (free(m)) { mid = m; break; } }
+    }
+    mid = { x: mid.x, y: mid.y };
+    return { d, mid };
+  }
+  /** Exporta el grafo a un .html suelto (sin dependencias): solo se mira; rueda = zoom, arrastrar = mover. */
+  function pgExportHtml(svg, vp, title) {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
+    const col = { bg: v('--bg', '#0f1115'), bg2: v('--bg-2', '#14171c'), bg3: v('--bg-3', '#1a1e25'), fg: v('--fg', '#e6e8eb'), fg2: v('--fg-2', '#aab0b8'), fg3: v('--fg-3', '#6b727c'), line: v('--line', '#2a2f38'), accent: v('--accent', '#6ea8ff') };
+    const bb = vp.getBBox(); const pad = 50;
+    const x0 = Math.floor(bb.x - pad); const y0 = Math.floor(bb.y - pad); const w = Math.ceil(bb.width + pad * 2); const hh = Math.ceil(bb.height + pad * 2);
+    const out = svg.cloneNode(true);
+    out.removeAttribute('class'); out.removeAttribute('style');
+    out.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    out.setAttribute('viewBox', `${x0} ${y0} ${w} ${hh}`);
+    const g = out.querySelector('.pg-vp'); g.removeAttribute('transform'); g.setAttribute('id', 'vp');
+    for (const el of out.querySelectorAll('.dim, .sel, .hl')) el.classList.remove('dim', 'sel', 'hl');
+    for (const el of out.querySelectorAll('[role],[aria-label],[data-id]')) { el.removeAttribute('role'); el.removeAttribute('aria-label'); }
+    const svgText = new XMLSerializer().serializeToString(out);
+    const css = `html,body{margin:0;height:100%;background:${col.bg2};color:${col.fg};font:13px system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;cursor:grab;touch-action:none;background-image:radial-gradient(${col.fg3}55 1px,transparent 1px);background-size:22px 22px}
+#c.g{cursor:grabbing} svg{width:100%;height:100%;display:block;user-select:none}
+.pg-node rect{fill:${col.bg3};stroke:${col.line};stroke-width:1.2}.pg-node text{fill:${col.fg}}.pg-badge{font-size:9.5px;fill:${col.fg2}!important}
+.pg-edge{fill:none;stroke:${col.fg3};stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}.pg-arrow{fill:${col.fg3}}
+.pg-label{fill:${col.fg2};font-size:10.5px;paint-order:stroke;stroke:${col.bg2};stroke-width:4px;stroke-linejoin:round}
+#h{position:fixed;left:12px;bottom:10px;font-size:11px;color:${col.fg3};pointer-events:none}
+#t{position:fixed;left:12px;top:10px;font-weight:600;color:${col.fg2}}
+#b{position:fixed;right:12px;top:10px;display:flex;gap:4px}#b button{background:${col.bg3};color:${col.fg};border:1px solid ${col.line};border-radius:6px;padding:4px 10px;cursor:pointer}`;
+    const js = `(function(){var c=document.getElementById('c'),vp=document.getElementById('vp'),sv=c.querySelector('svg');
+var vb=sv.getAttribute('viewBox').split(' ').map(Number),k=1,tx=0,ty=0;
+function ap(){vp.setAttribute('transform','translate('+tx+' '+ty+') scale('+k+')');}
+function scale(){var r=sv.getBoundingClientRect();return Math.min(r.width/vb[2],r.height/vb[3]);}
+function pt(e){var r=sv.getBoundingClientRect(),s=scale();return{x:vb[0]+(e.clientX-r.left-(r.width-vb[2]*s)/2)/s,y:vb[1]+(e.clientY-r.top-(r.height-vb[3]*s)/2)/s};}
+function zoom(p,f){var nk=Math.max(.1,Math.min(6,k*f));tx=p.x-(p.x-tx)*nk/k;ty=p.y-(p.y-ty)*nk/k;k=nk;ap();}
+c.addEventListener('wheel',function(e){e.preventDefault();zoom(pt(e),Math.exp(-Math.max(-25,Math.min(25,e.deltaY*(e.deltaMode?8:1)))*.01));},{passive:false});
+var d=null;c.addEventListener('pointerdown',function(e){d={x:e.clientX,y:e.clientY,tx:tx,ty:ty};c.classList.add('g');c.setPointerCapture(e.pointerId);});
+c.addEventListener('pointermove',function(e){if(!d)return;var s=scale();tx=d.tx+(e.clientX-d.x)/s;ty=d.ty+(e.clientY-d.y)/s;ap();});
+function up(){d=null;c.classList.remove('g');}c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+document.getElementById('in').onclick=function(){var r=sv.getBoundingClientRect();zoom(pt({clientX:r.left+r.width/2,clientY:r.top+r.height/2}),1.25);};
+document.getElementById('out').onclick=function(){var r=sv.getBoundingClientRect();zoom(pt({clientX:r.left+r.width/2,clientY:r.top+r.height/2}),.8);};
+document.getElementById('fit').onclick=function(){k=1;tx=0;ty=0;ap();};})();`;
+    const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>\n<div id="c">${svgText}</div>\n<div id="t">${esc(title)}</div><div id="b"><button id="out" title="Alejar">−</button><button id="in" title="Acercar">＋</button><button id="fit">Ajustar</button></div>\n<div id="h">Rueda: zoom · arrastra para mover · solo lectura</div>\n<script>${js}</script></body></html>\n`;
+  }
+  /**
+   * Visor → Proyectos: lienzo a todo el alto con el grafo y, debajo, las conexiones en un panel plegable. La posición de cada
+   * proyecto y la vista (zoom y desplazamiento) se guardan en state.ui.proyGraph.
+   */
+  function proyViewGrafo(all) {
+    if (!all.length) return [h('div.visor-empty', 'Sin proyectos. Crea uno con ＋ Proyecto.')];
+    const st = state.ui.proyGraph && typeof state.ui.proyGraph === 'object' ? state.ui.proyGraph : (state.ui.proyGraph = { pos: {}, view: null });
+    if (!st.pos || typeof st.pos !== 'object') st.pos = {};
+    const cons = proyConList();
+    const ids = new Set(all.map((p) => p.id));
+    const edges = cons.filter((c) => c.to.type === 'proyecto' && ids.has(c.from) && ids.has(c.to.id)).map((c) => ({ c, from: c.from, to: c.to.id }));
+    const auto = proyLayout(all, edges);
+    const posOf = (id) => st.pos[id] || auto.get(id);
     const issuesOf = (id) => cons.filter((c) => c.from === id && c.to.type === 'issue').length;
-    const svg = svgEl('svg', { class: 'pg-svg', width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': 'Grafo de proyectos y sus conexiones' });
+    let view = st.view && Number.isFinite(st.view.k) ? { ...st.view } : null;
+    let q = ''; // búsqueda: atenúa los proyectos que no coinciden
+    /** Rutas de las flechas: «auto» pasa a curvas cuando hay muchas conexiones; se puede fijar a mano con el botón. */
+    const modeOf = () => (st.mode === 'orto' || st.mode === 'curvas' ? st.mode : (edges.length > PG.DENSE ? 'curvas' : 'orto'));
+
+    const svg = svgEl('svg', { class: 'pg-svg', role: 'img', 'aria-label': 'Grafo de proyectos y sus conexiones' });
     svg.append(svgEl('defs', {},
       svgEl('marker', { id: 'pg-ar', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, svgEl('path', { d: 'M0 0 L10 5 L0 10 z', class: 'pg-arrow' })),
-      svgEl('marker', { id: 'pg-ar-hl', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, svgEl('path', { d: 'M0 0 L10 5 L0 10 z', class: 'pg-arrow hl' }))));
-    // varias flechas entre el mismo par: las del mismo sentido se abren en abanico y las de sentido contrario van por lados distintos
-    const same = new Map();
-    for (const e of edges) { const k = `${e.from}|${e.to}`; const l = same.get(k) || same.set(k, []).get(k); e.i = l.length; l.push(e); }
-    const edgeLayer = svgEl('g', {});
-    const labelLayer = svgEl('g', {});
-    for (const e of edges) {
-      const a = pos.get(e.from); const b = pos.get(e.to);
-      const hl = sel && (e.from === sel || e.to === sel);
-      const row = b.y === a.y; const down = b.y > a.y;
-      const p0 = row ? { x: a.x + (b.x > a.x ? NW / 2 : -NW / 2), y: a.y } : { x: a.x, y: a.y + (down ? NH / 2 : -NH / 2) };
-      const p1 = row ? { x: b.x + (b.x > a.x ? -NW / 2 : NW / 2), y: b.y } : { x: b.x, y: b.y + (down ? -NH / 2 : NH / 2) };
-      const n = same.get(`${e.from}|${e.to}`).length;
-      const opposite = edges.some((o) => o.from === e.to && o.to === e.from);
-      const bend = (e.i - (n - 1) / 2) * 36 + (opposite ? 22 : 0) + (e.back ? 34 : 0) + (row ? -30 : 0) + (Math.abs(b.rank - a.rank) > 1 ? 116 : 0); // salta filas: se aparta del nodo del medio
-      const dx = p1.x - p0.x; const dy = p1.y - p0.y; const len = Math.hypot(dx, dy) || 1;
-      const cx = (p0.x + p1.x) / 2 + (-dy / len) * bend; const cy = (p0.y + p1.y) / 2 + (dx / len) * bend;
-      edgeLayer.append(svgEl('path', { d: `M${p0.x} ${p0.y} Q${cx} ${cy} ${p1.x} ${p1.y}`, class: `pg-edge${hl ? ' hl' : ''}${sel && !hl ? ' dim' : ''}`, 'marker-end': `url(#${hl ? 'pg-ar-hl' : 'pg-ar'})` }));
-      // la etiqueta va cerca del origen (t = 0.4): las flechas que convergen en un destino no apilan sus títulos
-      const t = 0.4;
-      const lx = (1 - t) * (1 - t) * p0.x + 2 * t * (1 - t) * cx + t * t * p1.x; const ly = (1 - t) * (1 - t) * p0.y + 2 * t * (1 - t) * cy + t * t * p1.y;
-      const label = svgEl('text', { x: lx, y: ly + 3, class: `pg-label${hl ? ' hl' : ''}${sel && !hl ? ' dim' : ''}`, 'text-anchor': 'middle' }, e.c.title.length > 16 ? `${e.c.title.slice(0, 15)}…` : e.c.title);
-      label.append(svgEl('title', {}, `${proyName(e.from)} → ${proyName(e.to)}\n«${e.c.title}»${e.c.descripcion ? `\n${e.c.descripcion}` : ''}\nClic: editar`));
-      label.addEventListener('click', () => conModal(e.c));
-      labelLayer.append(label);
-    }
-    svg.append(edgeLayer);
-    const nodeLayer = svgEl('g', {});
-    for (const p of ps) {
-      const q = pos.get(p.id);
-      const linked = sel && edges.some((e) => (e.from === sel && e.to === p.id) || (e.to === sel && e.from === p.id));
-      const n = svgEl('g', { class: `pg-node${sel === p.id ? ' sel' : ''}${sel && sel !== p.id && !linked ? ' dim' : ''}`, transform: `translate(${q.x - NW / 2},${q.y - NH / 2})`, tabindex: 0, role: 'button', 'aria-label': p.title });
-      const full = `${p.icon || '📁'} ${p.title}`;
-      n.append(svgEl('rect', { width: NW, height: NH, rx: 8 }),
-        svgEl('text', { x: NW / 2, y: NH / 2 + 4, 'text-anchor': 'middle' }, full.length > 15 ? `${full.slice(0, 14)}…` : full),
-        svgEl('title', {}, `${p.title}${p.descripcion ? `\n${p.descripcion.slice(0, 160)}` : ''}\nClic: resaltar · doble clic: editar`));
-      const ni = issuesOf(p.id);
-      if (ni) n.append(svgEl('text', { x: NW - 6, y: 11, 'text-anchor': 'end', class: 'pg-badge' }, `🎫${ni}`));
-      n.addEventListener('click', () => { proySel = proySel === p.id ? null : p.id; renderProy(); });
-      n.addEventListener('dblclick', () => proyModal(p));
-      n.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); proySel = proySel === p.id ? null : p.id; renderProy(); } });
-      nodeLayer.append(n);
-    }
-    svg.append(nodeLayer, labelLayer);
-    return { svg, edges, sel };
-  }
-  function proyViewGrafo(all) {
-    if (!all.length) return [h('div.empty-list', 'Sin proyectos. Crea uno con ＋ Nuevo.')];
-    const cons = proyConList();
-    const { svg, sel } = proyGraph(all, cons);
-    const shown = sel ? cons.filter((c) => c.from === sel || (c.to.type === 'proyecto' && c.to.id === sel)) : cons;
-    return [
-      h('p.muted.todo-hint', 'Cada flecha es una conexión (origen → destino) con su título. Clic en un proyecto: resalta sus conexiones · clic en el título de una flecha: editarla · doble clic en un proyecto: editarlo. Las conexiones con issues se ven en la pestaña Issues (🎫n en el proyecto).'),
-      h('div.pg-wrap', svg),
-      h('div.section-head', h('h4.grow', sel ? `Conexiones de ${proyName(sel)} (${shown.length})` : `Conexiones (${shown.length})`),
-        sel ? h('button.mini', { onclick: () => { proySel = null; renderProy(); } }, 'Ver todas') : null,
-        h('button.mini.primary', { onclick: () => conModal(null, { from: sel || undefined }) }, '＋ Conectar')),
-      shown.length ? h('div.proy-list', shown.map((c) => conRow(c, sel))) : h('div.empty-list', 'Sin conexiones. Con ＋ Conectar relacionas un proyecto con otro proyecto o con una issue (o pídeselo a la IA: «conecta el front con la API de autenticación»).')];
+      svgEl('marker', { id: 'pg-ar-hl', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, svgEl('path', { d: 'M0 0 L10 5 L0 10 z', class: 'pg-arrow hl' })),
+      svgEl('marker', { id: 'pg-ar-in', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, svgEl('path', { d: 'M0 0 L10 5 L0 10 z', class: 'pg-arrow in' }))));
+    const vp = svgEl('g', { class: 'pg-vp' });
+    const edgeLayer = svgEl('g', {}); const nodeLayer = svgEl('g', {}); const labelLayer = svgEl('g', {});
+    vp.append(edgeLayer, nodeLayer, labelLayer);
+    svg.append(vp);
+    const zoomLbl = h('span.pg-zoom', '100%');
+    const canvas = h('div.pg-canvas');
+    const consBody = h('div.pg-cons-body');
+    const consSum = h('span');
+
+    const applyView = () => {
+      vp.setAttribute('transform', `translate(${view.tx} ${view.ty}) scale(${view.k})`);
+      svg.classList.toggle('pg-low', view.k < 0.9); // alejado: los títulos de las flechas solo salen en las del proyecto elegido
+      zoomLbl.textContent = `${Math.round(view.k * 100)}%`;
+    };
+    const saveView = debounce(() => { st.view = { ...view }; save(); }, 400);
+    const setView = (v) => { view = v; applyView(); saveView(); };
+    const fit = () => {
+      const r = svg.getBoundingClientRect();
+      const ps = all.map((p) => posOf(p.id));
+      const x0 = Math.min(...ps.map((q) => q.x)) - PG.NW / 2; const x1 = Math.max(...ps.map((q) => q.x)) + PG.NW / 2;
+      const y0 = Math.min(...ps.map((q) => q.y)) - PG.NH / 2; const y1 = Math.max(...ps.map((q) => q.y)) + PG.NH / 2;
+      const pad = 40;
+      const k = Math.max(PG.KMIN, Math.min(1.3, (r.width - pad * 2) / (x1 - x0), (r.height - pad * 2) / (y1 - y0)));
+      setView({ k, tx: (r.width - (x1 - x0) * k) / 2 - x0 * k, ty: (r.height - (y1 - y0) * k) / 2 - y0 * k });
+    };
+    const zoomAt = (cx, cy, factor) => {
+      const k = Math.max(PG.KMIN, Math.min(PG.KMAX, view.k * factor));
+      const wx = (cx - view.tx) / view.k; const wy = (cy - view.ty) / view.k;
+      setView({ k, tx: cx - wx * k, ty: cy - wy * k });
+    };
+    const zoomCenter = (f) => { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, f); };
+
+    /** Las conexiones del panel plegable: las del proyecto seleccionado o todas. */
+    const paintCons = () => {
+      const sel = proySel && ids.has(proySel) ? proySel : null;
+      const shown = sel ? cons.filter((c) => c.from === sel || (c.to.type === 'proyecto' && c.to.id === sel)) : cons;
+      consSum.textContent = sel ? `Conexiones de ${proyName(sel)} (${shown.length} de ${cons.length})` : `Conexiones (${cons.length})`;
+      consBody.replaceChildren(shown.length ? h('div.proy-list', shown.map((c) => conRow(c, sel))) : h('div.empty-list', 'Sin conexiones. Con ＋ Conectar relacionas un proyecto con otro proyecto o con una issue (o pídeselo a la IA).'));
+    };
+    const paint = () => {
+      const sel = proySel && ids.has(proySel) ? proySel : null;
+      const dense = modeOf() === 'curvas'; // con muchas conexiones: flechas curvas con puntos de salida/entrada repartidos
+      svg.classList.toggle('pg-dense', dense);
+      modeBtn.textContent = dense ? '〰 Curvas' : '⌐ Ortogonal';
+      const hits = q ? new Set(all.filter((p) => `${p.title} ${p.descripcion || ''}`.toLowerCase().includes(q)).map((p) => p.id)) : null;
+      const outs = new Map(); const ins = new Map();
+      for (const e of edges) { (outs.get(e.from) || outs.set(e.from, []).get(e.from)).push(e); (ins.get(e.to) || ins.set(e.to, []).get(e.to)).push(e); }
+      if (dense) {
+        for (const l of outs.values()) l.sort((a, c) => posOf(a.to).x - posOf(c.to).x);
+        for (const l of ins.values()) l.sort((a, c) => posOf(a.from).x - posOf(c.from).x);
+      }
+      // flechas del mismo par (en cualquier sentido) van por carriles distintos
+      const pairs = new Map();
+      for (const e of edges) { const k = [e.from, e.to].sort().join('|'); const l = pairs.get(k) || pairs.set(k, []).get(k); e.gi = l.length; l.push(e); e.group = l; }
+      const rects = dense ? [] : all.map((p) => { const q = posOf(p.id); return { id: p.id, x0: q.x - PG.NW / 2 - 6, x1: q.x + PG.NW / 2 + 6, y0: q.y - PG.NH / 2 - 6, y1: q.y + PG.NH / 2 + 6 }; });
+      const eNodes = []; const lNodes = [];
+      if (auto.iso) { // banda de los proyectos sin conexiones
+        lNodes.push(svgEl('line', { x1: 0, x2: auto.iso.w, y1: auto.iso.y + 18, y2: auto.iso.y + 18, class: 'pg-band-line' }),
+          svgEl('text', { x: 0, y: auto.iso.y + 10, class: 'pg-band' }, `Sin conexiones (${auto.iso.n})`));
+      }
+      for (const e of edges) {
+        const hl = sel && (e.from === sel || e.to === sel);
+        const inc = hl && e.to === sel;
+        const dim = (sel && !hl) || (!sel && hits && !hits.has(e.from) && !hits.has(e.to));
+        let d; let mid;
+        if (dense) {
+          const ol = outs.get(e.from); const il = ins.get(e.to);
+          ({ d, mid } = pgCurve(posOf(e.from), posOf(e.to), ol.indexOf(e), ol.length, il.indexOf(e), il.length));
+        } else {
+          const off = Math.max(-PG.NW / 2 + 14, Math.min(PG.NW / 2 - 14, (e.gi - (e.group.length - 1) / 2) * 14));
+          ({ d, mid } = pgPath(pgRoute(e.from, e.to, posOf(e.from), posOf(e.to), off, rects), 10, rects, Math.min(16, e.c.title.length) * 6));
+        }
+        const tip = `${proyName(e.from)} → ${proyName(e.to)}\n«${e.c.title}»${e.c.descripcion ? `\n${e.c.descripcion}` : ''}\nClic: editar`;
+        const path = svgEl('path', { d, class: `pg-edge${hl ? ' hl' : ''}${inc ? ' in' : ''}${dim ? ' dim' : ''}`, 'marker-end': `url(#${hl ? (inc ? 'pg-ar-in' : 'pg-ar-hl') : 'pg-ar'})` }, svgEl('title', {}, tip));
+        eNodes.push(path);
+        if (dense && !hl) continue; // en modo denso, los títulos de las flechas solo salen en las del proyecto elegido
+        const label = svgEl('text', { x: mid.x, y: mid.y + 3, class: `pg-label${hl ? ' hl' : ''}${inc ? ' in' : ''}${dim ? ' dim' : ''}`, 'text-anchor': 'middle' }, e.c.title.length > 16 ? `${e.c.title.slice(0, 15)}…` : e.c.title);
+        label.append(svgEl('title', {}, tip));
+        label.addEventListener('click', () => conModal(e.c));
+        lNodes.push(label);
+      }
+      const nNodes = all.map((p) => {
+        const q2 = posOf(p.id);
+        const linked = sel && edges.some((e) => (e.from === sel && e.to === p.id) || (e.to === sel && e.from === p.id));
+        const hit = !sel && hits && hits.has(p.id);
+        const dim = (sel && sel !== p.id && !linked) || (!sel && hits && !hits.has(p.id));
+        const g = svgEl('g', { class: `pg-node${sel === p.id ? ' sel' : ''}${hit ? ' hit' : ''}${dim ? ' dim' : ''}`, transform: `translate(${q2.x - PG.NW / 2},${q2.y - PG.NH / 2})`, 'data-id': p.id, role: 'button', 'aria-label': p.title });
+        const full = `${p.icon || '📁'} ${p.title}`;
+        const no = (outs.get(p.id) || []).length; const ni2 = (ins.get(p.id) || []).length;
+        g.append(svgEl('rect', { width: PG.NW, height: PG.NH, rx: 8 }),
+          svgEl('rect', { class: 'pg-kind', x: 0, y: 6, width: 4, height: PG.NH - 12, rx: 2, style: `fill:${pgKindColor(p.icon)}` }),
+          svgEl('text', { x: PG.NW / 2 + 2, y: PG.NH / 2 + 4, 'text-anchor': 'middle' }, full.length > 21 ? `${full.slice(0, 20)}…` : full),
+          svgEl('title', {}, `${p.title}${p.descripcion ? `\n${p.descripcion.slice(0, 160)}` : ''}\nLlama a ${no} · lo llaman ${ni2}\nClic: resaltar · doble clic: editar · arrastra para moverlo`));
+        const ni = issuesOf(p.id);
+        if (ni) g.append(svgEl('text', { x: PG.NW - 6, y: 11, 'text-anchor': 'end', class: 'pg-badge' }, `🎫${ni}`));
+        return g;
+      });
+      edgeLayer.replaceChildren(...eNodes); nodeLayer.replaceChildren(...nNodes); labelLayer.replaceChildren(...lNodes);
+      paintCons();
+    };
+
+    // --- ratón: rueda = mover, Ctrl/⌘+rueda (o pellizco) = zoom, arrastrar el fondo = mover, arrastrar un proyecto = reubicarlo ---
+    svg.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = svg.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-25, Math.min(25, e.deltaY * (e.deltaMode ? 8 : 1))) * 0.01)); // una muesca del ratón ≈ ×1,28; el pellizco del trackpad, fino
+      else setView({ ...view, tx: view.tx - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX), ty: view.ty - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) });
+    }, { passive: false });
+    let drag = null;
+    let lastTap = { id: null, t: 0 };
+    let raf = 0;
+    svg.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.button !== 1) return;
+      if (e.target.closest && e.target.closest('.pg-label')) return;
+      const node = e.target.closest && e.target.closest('.pg-node');
+      e.preventDefault();
+      if (node && e.button === 0) { const id = node.getAttribute('data-id'); const q = posOf(id); drag = { kind: 'node', id, sx: e.clientX, sy: e.clientY, ox: q.x, oy: q.y, moved: false }; }
+      else drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, tx: view.tx, ty: view.ty, moved: false };
+      try { svg.setPointerCapture(e.pointerId); } catch (_) { /* sin captura */ }
+      canvas.classList.toggle('panning', drag.kind === 'pan');
+    });
+    svg.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.sx; const dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      if (drag.kind === 'pan') { view = { ...view, tx: drag.tx + dx, ty: drag.ty + dy }; applyView(); return; }
+      st.pos[drag.id] = { x: Math.round(drag.ox + dx / view.k), y: Math.round(drag.oy + dy / view.k) };
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
+    });
+    const end = (e) => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      canvas.classList.remove('panning');
+      try { svg.releasePointerCapture(e.pointerId); } catch (_) { /* ya suelta */ }
+      if (d.kind === 'pan') { if (d.moved) saveView(); else if (proySel) { proySel = null; paint(); } return; }
+      if (d.moved) { save(); return; }
+      const now = Date.now();
+      if (lastTap.id === d.id && now - lastTap.t < 380) { lastTap = { id: null, t: 0 }; const p = all.find((x) => x.id === d.id); if (p) proyModal(p); return; }
+      lastTap = { id: d.id, t: now };
+      proySel = proySel === d.id ? null : d.id;
+      paint();
+    };
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+
+    const modeBtn = h('button.mini', { title: 'Forma de las flechas: curvas (muchas conexiones) u ortogonales (solo tramos rectos). Clic para cambiar.', onclick: () => { st.mode = modeOf() === 'curvas' ? 'orto' : 'curvas'; save(); paint(); } }, '〰 Curvas');
+    const searchIn = h('input.pg-q', { type: 'search', placeholder: 'Buscar proyecto…', 'aria-label': 'Buscar proyecto', oninput: (e) => { q = e.target.value.trim().toLowerCase(); paint(); } });
+    const tools = h('div.pg-tools',
+      h('button.mini', { title: 'Alejar', 'aria-label': 'Alejar', onclick: () => zoomCenter(1 / 1.25) }, '−'), zoomLbl,
+      h('button.mini', { title: 'Acercar', 'aria-label': 'Acercar', onclick: () => zoomCenter(1.25) }, '＋'),
+      h('button.mini', { title: 'Ver todos los proyectos', onclick: fit }, '⤢ Ajustar'),
+      h('button.mini', { title: 'Volver al orden automático (olvida las posiciones que moviste)', onclick: () => { st.pos = {}; save(); paint(); requestAnimationFrame(fit); toast('Posiciones restablecidas', 'ok'); } }, '↺ Ordenar'),
+      modeBtn, searchIn,
+      h('button.mini.primary', { title: 'Conectar un proyecto con otro proyecto o una issue', onclick: () => conModal(null, { from: proySel || undefined }) }, '＋ Conectar'));
+    const exportBtn = h('button.mini.pg-export', { title: 'Descargar el grafo como un .html suelto (solo lectura, con zoom y mover con el ratón)', onclick: () => {
+      const stamp = new Date().toISOString().slice(0, 10);
+      const html = pgExportHtml(svg, vp, `Grafo de proyectos · ${stamp}`);
+      const a = h('a', { href: URL.createObjectURL(new Blob([html], { type: 'text/html' })), download: `grafo-proyectos-${stamp}.html` });
+      document.body.append(a); a.click(); a.remove();
+      toast('Grafo exportado', 'ok');
+    } }, '⬇ Exportar');
+    canvas.append(svg, tools, exportBtn, h('div.pg-tip', 'Rueda: mover · Ctrl+rueda: zoom · arrastra el fondo para mover · arrastra un proyecto para reubicarlo · doble clic: editar · los títulos de las flechas aparecen al acercar o al elegir un proyecto'));
+    const details = h('details.pg-cons', { open: !!state.ui.proyConsOpen, ontoggle: (e) => { state.ui.proyConsOpen = e.target.open; save(); requestAnimationFrame(() => { if (view) applyView(); }); } },
+      h('summary', consSum, h('button.mini', { title: 'Ver las conexiones de todos', onclick: (e) => { e.preventDefault(); e.stopPropagation(); proySel = null; paint(); } }, 'Ver todas')),
+      consBody);
+    paint();
+    if (view) applyView(); else { view = { k: 1, tx: 0, ty: 0 }; applyView(); requestAnimationFrame(fit); }
+    return [canvas, details];
   }
   function proyViewIssues(all) {
     if (proyIssues == null) { loadProyIssues(); return [h('div.empty-list', Bridge.ready ? 'Cargando issues…' : 'Bridge desconectado.')]; }
@@ -7287,20 +7582,17 @@
       showAll && free.length ? h('div.proy-listing', free.map((i) => row(i.id))) : null,
     ];
   }
+  /** Pestaña «Proyectos» del panel derecho: solo la lista (el grafo y las issues están en el FRAP Visor). */
   function renderProyTab() {
     const all = proyList();
     const at = activeTerm();
     const atProy = at ? proyOfSession(at.sid) : null;
-    let view = state.ui.proyView;
-    if (!PROY_VIEWS.some((v) => v[0] === view)) view = 'sesiones';
     const head = section(`Proyectos${all.length ? ` (${all.length})` : ''}`,
-      view === 'sesiones' && all.length && at && isAgentTerm(at) ? h('button.mini', { title: `Asignar la sesión activa «${termTitle(at)}» a un proyecto`, onclick: (e) => { e.stopPropagation(); popMenu(e, all.map((p) => ({ label: `${atProy && atProy.id === p.id ? '✓ ' : ''}${p.icon || '📁'} ${p.title}`, action: () => proyAssignActive(p) }))); } }, '🤖 Asignar sesión…') : null,
+      all.length && at && isAgentTerm(at) ? h('button.mini', { title: `Asignar la sesión activa «${termTitle(at)}» a un proyecto`, onclick: (e) => { e.stopPropagation(); popMenu(e, all.map((p) => ({ label: `${atProy && atProy.id === p.id ? '✓ ' : ''}${p.icon || '📁'} ${p.title}`, action: () => proyAssignActive(p) }))); } }, '🤖 Asignar sesión…') : null,
       h('button.mini.primary', { title: 'Nuevo proyecto', onclick: (e) => { e.stopPropagation(); proyModal(null); } }, '＋ Nuevo'));
-    const tabs = h('div.proy-views', { role: 'tablist' }, PROY_VIEWS.map(([k, label]) => h(`button.mini${view === k ? '.primary' : ''}`, { role: 'tab', 'aria-selected': view === k ? 'true' : 'false', onclick: () => { state.ui.proyView = k; save(); renderProy(); } }, label)));
     if (!proyInfo) { if (Bridge.ready) loadProy(); return [head, h('div.empty-list', Bridge.ready ? 'Cargando…' : 'Bridge desconectado.')]; }
     if (proyInfo.error) return [head, h('div.empty-list', proyInfo.error)];
-    const body = view === 'proyectos' ? proyViewGrafo(all) : view === 'issues' ? proyViewIssues(all) : proyViewSesiones(all, at, atProy);
-    return [head, tabs, ...body];
+    return [head, ...proyViewSesiones(all, at, atProy)];
   }
   Bridge.on('proyectos', () => loadProy());
 
@@ -14314,7 +14606,7 @@
           .catch(() => {});
       }
     }
-    visorRender();
+    if (visor.view === 'sesiones') visorRender(); // Proyectos e Issues se repintan al cambiar los datos, no cada 2 s (si no, se pierde el arrastre)
     visor.timer = setTimeout(visorPoll, document.hidden ? 8000 : 2000);
   }
   function openVisor() {
@@ -14479,7 +14771,7 @@
         h('span.grow'),
         h('button.mini.primary', { title: 'Nuevo proyecto', onclick: () => proyModal(null) }, '＋ Proyecto'),
         h('button.visor-close', { title: 'Cerrar el visor (Esc)', onclick: closeVisor }, '✕')),
-      h('div.visor-pane', h('div.visor-pane-in', ...nodes)));
+      h(`div.visor-pane${visor.view === 'proyectos' && proyInfo && !proyInfo.error ? '.graph' : ''}`, h('div.visor-pane-in', ...nodes)));
   }
   function visorRender(focusQ) {
     if (!visor.el) return;
