@@ -28,6 +28,7 @@ class FRAPWP_KIT
         'products' => ['create' => ['name' => 'Producto', 'type' => 'simple', 'regular_price' => '19900', 'description' => 'Descripción', 'status' => 'draft'], 'update' => ['regular_price' => '19900']],
         'product_categories' => ['create' => ['name' => 'Categoría'], 'update' => ['name' => 'Otro nombre']],
         'product_brands' => ['create' => ['name' => 'Marca'], 'update' => ['description' => '<p>Descripción de la marca</p>']],
+        'product_attributes' => ['create' => ['name' => 'Material', 'slug' => 'material'], 'update' => ['name' => 'Otro nombre']],
         'coupons' => ['create' => ['code' => 'DESCUENTO10', 'discount_type' => 'percent', 'amount' => '10'], 'update' => ['amount' => '15']],
         'orders' => ['update' => ['status' => 'completed']],
     ];
@@ -101,6 +102,9 @@ class FRAPWP_KIT
             if (!empty($r['sub']) && in_array('read', $acts, true)) {
                 foreach ($r['sub'] as $sub) {
                     $requests[] = ['nombre' => 'Listar ' . $sub . ' de un ' . strtolower($r['label']), 'metodo' => 'GET', 'ruta' => '/' . $key . '/{id}/' . $sub, 'cli' => 'node wp.js get ' . $key . '/123/' . $sub];
+                    if ('terms' === $sub && in_array('create', $acts, true)) {
+                        $requests[] = ['nombre' => 'Crear un término de un atributo', 'metodo' => 'POST', 'ruta' => '/' . $key . '/{id}/' . $sub, 'cuerpo' => ['name' => 'Valor'], 'cli' => 'node wp.js create ' . $key . '/123/' . $sub . " '{\"name\":\"Valor\"}'"];
+                    }
                     if (in_array('update', $acts, true)) {
                         $requests[] = ['nombre' => 'Editar una de ' . $sub, 'metodo' => 'PUT', 'ruta' => '/' . $key . '/{id}/' . $sub . '/{id}', 'cuerpo' => self::update_example($row, $key), 'cli' => 'node wp.js update ' . $key . '/123/' . $sub . "/456 '" . wp_json_encode(self::update_example($row, $key), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "'"];
                     }
@@ -187,7 +191,8 @@ node wp.js delete <recurso>/<id> [force=true]     # a la papelera (force=true bo
 ```
 
 - Recursos: posts, pages, media, categories, tags, comments, users, plugins y, con WooCommerce, products
-  (y `products/<id>/variations[/<id>]`), product_categories, product_brands (marcas, si WooCommerce las tiene), coupons, orders, customers.
+  (y `products/<id>/variations[/<id>]`), product_categories, product_brands (marcas, si WooCommerce las tiene),
+  product_attributes (y `product_attributes/<id>/terms[/<id>]`: valores del atributo), coupons, orders, customers.
 - Al listar: `search=…`, `per_page=20`, `page=2`, `status=draft`, `orderby=date`, `order=desc` y
   `_fields=id,name,title` (pide solo los campos que necesites: las respuestas son grandes). El total sale en stderr.
 - Los campos para crear o editar son los de la API REST de WordPress (`/wp/v2`) y WooCommerce (`/wc/v3`):

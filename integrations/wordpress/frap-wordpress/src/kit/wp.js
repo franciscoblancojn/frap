@@ -11,6 +11,7 @@
  *   node wp.js delete <recurso>/<id> [force=true]     a la papelera (force=true borra del todo)
  *
  * Variaciones de productos: products/<id>/variations[/<id>].
+ * Términos de un atributo: product_attributes/<id>/terms[/<id>] (crear: create product_attributes/<id>/terms '{"name":"Valor"}').
  */
 'use strict';
 const fs = require('fs');

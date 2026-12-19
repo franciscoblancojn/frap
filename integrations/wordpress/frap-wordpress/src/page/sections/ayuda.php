@@ -20,6 +20,7 @@ $fallback = add_query_arg('rest_route', '/' . FRAPWP_NAMESPACE . '/info', home_u
         <tr><td><code>PUT /&lt;recurso&gt;/&lt;id&gt;</code></td><td>Editar.</td></tr>
         <tr><td><code>DELETE /&lt;recurso&gt;/&lt;id&gt;</code></td><td>A la papelera (<code>force=true</code> la borra del todo).</td></tr>
         <tr><td><code>/products/&lt;id&gt;/variations</code></td><td>Variaciones de un producto (con el permiso de productos).</td></tr>
+        <tr><td><code>/product_attributes/&lt;id&gt;/terms</code></td><td>Términos (valores) de un atributo global (con el permiso de atributos).</td></tr>
     </tbody>
 </table>
 <p class="description">Recursos: <?= esc_html(implode(', ', array_keys(FRAPWP_RESOURCES::all()))) ?>.</p>

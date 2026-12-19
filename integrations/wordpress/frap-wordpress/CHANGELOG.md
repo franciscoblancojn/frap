@@ -1,5 +1,10 @@
 # Changelog
 
+## [Sin publicar]
+
+### Añadido
+- Recurso **Atributos de productos** (`product_attributes` → `/wc/v3/products/attributes`) con sus términos (`product_attributes/<id>/terms[/<id>]`): ver, crear, editar y eliminar atributos globales y sus valores, con los permisos por acción del recurso. Así se pueden crear los términos que necesita un producto antes de asignárselos. Los tokens existentes lo tienen apagado hasta que se marque en Tokens.
+
 ## [1.3.0] - 2026-12-11
 
 ### Añadido
