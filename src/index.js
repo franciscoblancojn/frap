@@ -7318,7 +7318,7 @@
   function pgExportHtml(svg, vp, title, info) {
     const cs = getComputedStyle(document.documentElement);
     const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
-    const col = { bg: v('--bg', '#0f1115'), bg2: v('--bg-2', '#14171c'), bg3: v('--bg-3', '#1a1e25'), fg: v('--fg', '#e6e8eb'), fg2: v('--fg-2', '#aab0b8'), fg3: v('--fg-3', '#6b727c'), line: v('--line', '#2a2f38'), accent: v('--accent', '#6ea8ff') };
+    const col = { bg: v('--bg', '#0f1115'), bg2: v('--bg-2', '#14171c'), bg3: v('--bg-3', '#1a1e25'), fg: v('--fg', '#e6e8eb'), fg2: v('--fg-2', '#aab0b8'), fg3: v('--fg-3', '#6b727c'), line: v('--line', '#2a2f38'), accent: v('--accent', '#6ea8ff'), ok: v('--ok', '#7bd88f') };
     const bb = vp.getBBox(); const pad = 50;
     const x0 = Math.floor(bb.x - pad); const y0 = Math.floor(bb.y - pad); const w = Math.ceil(bb.width + pad * 2); const hh = Math.ceil(bb.height + pad * 2);
     const out = svg.cloneNode(true);
@@ -7326,7 +7326,9 @@
     out.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     out.setAttribute('viewBox', `${x0} ${y0} ${w} ${hh}`);
     const g = out.querySelector('.pg-vp'); g.removeAttribute('transform'); g.setAttribute('id', 'vp');
-    for (const el of out.querySelectorAll('.dim, .sel, .hl')) el.classList.remove('dim', 'sel', 'hl');
+    for (const el of out.querySelectorAll('.dim, .sel, .hl, .in, .hit')) el.classList.remove('dim', 'sel', 'hl', 'in', 'hit');
+    const dense = svg.classList.contains('pg-dense');
+    if (dense) out.setAttribute('class', 'pg-dense');
     for (const el of out.querySelectorAll('[role],[aria-label],[data-id]')) { el.removeAttribute('role'); el.removeAttribute('aria-label'); }
     const svgText = new XMLSerializer().serializeToString(out);
     const css = `html,body{margin:0;height:100%;background:${col.bg2};color:${col.fg};font:13px system-ui,sans-serif;overflow:hidden}
@@ -7337,7 +7339,11 @@
 .pg-label{fill:${col.fg2};font-size:10.5px;paint-order:stroke;stroke:${col.bg2};stroke-width:4px;stroke-linejoin:round}
 #h{position:fixed;left:12px;bottom:10px;font-size:11px;color:${col.fg3};pointer-events:none}
 #t{position:fixed;left:12px;top:10px;font-weight:600;color:${col.fg2}}
-.pg-node{cursor:pointer}.pg-node:hover rect{stroke:${col.accent}}
+.pg-node{cursor:pointer}.pg-node:hover rect{stroke:${col.accent}}.pg-node.sel rect{stroke:${col.accent};stroke-width:2.2}.pg-node.dim{opacity:.3}
+.pg-edge.hl{stroke:${col.accent};stroke-width:2}.pg-edge.in{stroke:${col.ok}}.pg-edge.dim{opacity:.35}.pg-arrow.hl{fill:${col.accent}}.pg-arrow.in{fill:${col.ok}}
+.pg-label.hl{fill:${col.accent};font-weight:600}.pg-label.in{fill:${col.ok}}.pg-label.dim{opacity:.45}
+.pg-dense .pg-edge{stroke-width:1;opacity:.5}.pg-dense .pg-edge.hl{stroke-width:2;opacity:1}.pg-dense .pg-edge.dim{opacity:.07}.pg-dense .pg-label{display:none}.pg-dense .pg-label.hl{display:block}
+.pg-band{fill:${col.fg2};font-size:12px;font-weight:600}.pg-band-line{stroke:${col.line};stroke-width:1;stroke-dasharray:4 4}
 #m{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:5}#m.on{display:flex}
 #m .box{background:${col.bg3};border:1px solid ${col.line};border-radius:12px;width:min(640px,92vw);max-height:84vh;overflow:auto;padding:18px 22px;box-shadow:0 18px 50px #000a}
 #m h2{margin:0 0 4px;font-size:18px}#m .d{color:${col.fg2};white-space:pre-wrap;margin:6px 0 10px}
@@ -7353,9 +7359,17 @@ function scale(){var r=sv.getBoundingClientRect();return Math.min(r.width/vb[2],
 function pt(e){var r=sv.getBoundingClientRect(),s=scale();return{x:vb[0]+(e.clientX-r.left-(r.width-vb[2]*s)/2)/s,y:vb[1]+(e.clientY-r.top-(r.height-vb[3]*s)/2)/s};}
 function zoom(p,f){var nk=Math.max(.1,Math.min(6,k*f));tx=p.x-(p.x-tx)*nk/k;ty=p.y-(p.y-ty)*nk/k;k=nk;ap();}
 c.addEventListener('wheel',function(e){e.preventDefault();zoom(pt(e),Math.exp(-Math.max(-25,Math.min(25,e.deltaY*(e.deltaMode?8:1)))*.01));},{passive:false});
+var all=[].slice.call(sv.querySelectorAll('.pg-node,.pg-edge,.pg-label')),sel=null,last={id:null,t:0};
+function mk(a){return a.getAttribute('marker-end');}
+function pick(id){sel=id;all.forEach(function(n){var cl=n.classList;if(cl.contains('pg-node')){var i=n.getAttribute('data-id');var lk=id&&sv.querySelector('.pg-edge[data-from="'+id+'"][data-to="'+i+'"],.pg-edge[data-to="'+id+'"][data-from="'+i+'"]');cl.toggle('sel',id===i);cl.toggle('dim',!!id&&id!==i&&!lk);return;}
+var f=n.getAttribute('data-from'),t=n.getAttribute('data-to'),hl=!!id&&(f===id||t===id),inc=hl&&t===id;cl.toggle('hl',hl);cl.toggle('in',inc);cl.toggle('dim',!!id&&!hl);
+if(cl.contains('pg-edge'))n.setAttribute('marker-end','url(#'+(hl?(inc?'pg-ar-in':'pg-ar-hl'):'pg-ar')+')');});}
 var d=null,mv=false;c.addEventListener('pointerdown',function(e){mv=false;d={x:e.clientX,y:e.clientY,tx:tx,ty:ty,n:e.target.closest&&e.target.closest('.pg-node')};c.classList.add('g');c.setPointerCapture(e.pointerId);});
 c.addEventListener('pointermove',function(e){if(!d)return;if(Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)>4)mv=true;var s=scale();tx=d.tx+(e.clientX-d.x)/s;ty=d.ty+(e.clientY-d.y)/s;ap();});
-function up(e){var n=d&&d.n;d=null;c.classList.remove('g');if(n&&!mv&&e.type==='pointerup')show(n.getAttribute('data-id'));}c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+function up(e){var n=d&&d.n;d=null;c.classList.remove('g');if(mv||e.type!=='pointerup')return;var id=n?n.getAttribute('data-id'):null,now=Date.now();
+if(!id){if(sel)pick(null);return;}
+if(last.id===id&&now-last.t<380){last={id:null,t:0};pick(id);show(id);return;}
+last={id:id,t:now};pick(sel===id?null:id);}c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
 
 var M=document.getElementById('m'),box=M.firstChild;
 function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n;}
@@ -7375,7 +7389,7 @@ document.getElementById('in').onclick=function(){var r=sv.getBoundingClientRect(
 document.getElementById('out').onclick=function(){var r=sv.getBoundingClientRect();zoom(pt({clientX:r.left+r.width/2,clientY:r.top+r.height/2}),.8);};
 document.getElementById('fit').onclick=function(){k=1;tx=0;ty=0;ap();};})();`;
     const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return `<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>\n<div id="c">${svgText}</div>\n<div id="t">${esc(title)}</div><div id="b"><button id="out" title="Alejar">−</button><button id="in" title="Acercar">＋</button><button id="fit">Ajustar</button></div>\n<div id="h">Rueda: zoom · arrastra para mover · clic en un proyecto para ver su información · solo lectura</div>\n<div id="m"><div class="box"></div></div>\n<script>var INFO=${JSON.stringify(info || {}).replace(/</g, '\\u003c')};${js}</script></body></html>\n`;
+    return `<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>\n<div id="c">${svgText}</div>\n<div id="t">${esc(title)}</div><div id="b"><button id="out" title="Alejar">−</button><button id="in" title="Acercar">＋</button><button id="fit">Ajustar</button></div>\n<div id="h">Rueda: zoom · arrastra para mover · clic en un proyecto: resalta sus flechas · doble clic: su información · solo lectura</div>\n<div id="m"><div class="box"></div></div>\n<script>var INFO=${JSON.stringify(info || {}).replace(/</g, '\\u003c')};${js}</script></body></html>\n`;
   }
   /**
    * Visor → Proyectos: lienzo a todo el alto con el grafo y, debajo, las conexiones en un panel plegable. La posición de cada
@@ -7393,6 +7407,7 @@ document.getElementById('fit').onclick=function(){k=1;tx=0;ty=0;ap();};})();`;
     const issuesOf = (id) => cons.filter((c) => c.from === id && c.to.type === 'issue').length;
     let view = st.view && Number.isFinite(st.view.k) ? { ...st.view } : null;
     let q = ''; // búsqueda: atenúa los proyectos que no coinciden
+    let exporting = false; // al exportar se pintan los títulos de todas las flechas (el .html los muestra al elegir un proyecto)
     /** Rutas de las flechas: «auto» pasa a curvas cuando hay muchas conexiones; se puede fijar a mano con el botón. */
     const modeOf = () => (st.mode === 'orto' || st.mode === 'curvas' ? st.mode : (edges.length > PG.DENSE ? 'curvas' : 'orto'));
 
@@ -7474,10 +7489,10 @@ document.getElementById('fit').onclick=function(){k=1;tx=0;ty=0;ap();};})();`;
           ({ d, mid } = pgPath(pgRoute(e.from, e.to, posOf(e.from), posOf(e.to), off, rects), 10, rects, Math.min(16, e.c.title.length) * 6));
         }
         const tip = `${proyName(e.from)} → ${proyName(e.to)}\n«${e.c.title}»${e.c.descripcion ? `\n${e.c.descripcion}` : ''}\nClic: editar`;
-        const path = svgEl('path', { d, class: `pg-edge${hl ? ' hl' : ''}${inc ? ' in' : ''}${dim ? ' dim' : ''}`, 'marker-end': `url(#${hl ? (inc ? 'pg-ar-in' : 'pg-ar-hl') : 'pg-ar'})` }, svgEl('title', {}, tip));
+        const path = svgEl('path', { d, 'data-from': e.from, 'data-to': e.to, class: `pg-edge${hl ? ' hl' : ''}${inc ? ' in' : ''}${dim ? ' dim' : ''}`, 'marker-end': `url(#${hl ? (inc ? 'pg-ar-in' : 'pg-ar-hl') : 'pg-ar'})` }, svgEl('title', {}, tip));
         eNodes.push(path);
-        if (dense && !hl) continue; // en modo denso, los títulos de las flechas solo salen en las del proyecto elegido
-        const label = svgEl('text', { x: mid.x, y: mid.y + 3, class: `pg-label${hl ? ' hl' : ''}${inc ? ' in' : ''}${dim ? ' dim' : ''}`, 'text-anchor': 'middle' }, e.c.title.length > 16 ? `${e.c.title.slice(0, 15)}…` : e.c.title);
+        if (dense && !hl && !exporting) continue; // en modo denso, los títulos de las flechas solo salen en las del proyecto elegido
+        const label = svgEl('text', { 'data-from': e.from, 'data-to': e.to, x: mid.x, y: mid.y + 3, class: `pg-label${hl ? ' hl' : ''}${inc ? ' in' : ''}${dim ? ' dim' : ''}`, 'text-anchor': 'middle' }, e.c.title.length > 16 ? `${e.c.title.slice(0, 15)}…` : e.c.title);
         label.append(svgEl('title', {}, tip));
         label.addEventListener('click', () => conModal(e.c));
         lNodes.push(label);
@@ -7556,7 +7571,7 @@ document.getElementById('fit').onclick=function(){k=1;tx=0;ty=0;ap();};})();`;
       h('button.mini', { title: 'Volver al orden automático (olvida las posiciones que moviste)', onclick: () => { st.pos = {}; save(); paint(); requestAnimationFrame(fit); toast('Posiciones restablecidas', 'ok'); } }, '↺ Ordenar'),
       modeBtn, searchIn,
       h('button.mini.primary', { title: 'Conectar un proyecto con otro proyecto o una issue', onclick: () => conModal(null, { from: proySel || undefined }) }, '＋ Conectar'));
-    const exportBtn = h('button.mini.pg-export', { title: 'Descargar el grafo como un .html suelto (solo lectura; clic en un proyecto abre su información, rueda hace zoom y arrastrar mueve)', onclick: async () => {
+    const exportBtn = h('button.mini.pg-export', { title: 'Descargar el grafo como un .html suelto (solo lectura; clic en un proyecto resalta sus flechas, doble clic abre su información, rueda hace zoom y arrastrar mueve)', onclick: async () => {
       if (!teamInfo) await loadTeam();
       const stamp = new Date().toISOString().slice(0, 10);
       const info = {};
@@ -7570,7 +7585,10 @@ document.getElementById('fit').onclick=function(){k=1;tx=0;ty=0;ap();};})();`;
             ? { dir: '→', otro: c.to.type === 'issue' ? `🎫 ${c.to.id}` : proyName(c.to.id), title: c.title, descripcion: c.descripcion || '' }
             : { dir: '←', otro: proyName(c.from), title: c.title, descripcion: c.descripcion || '' })) };
       }
-      const html = pgExportHtml(svg, vp, `Grafo de proyectos · ${stamp}`, info);
+      const keep = { sel: proySel, q };
+      proySel = null; q = ''; exporting = true; paint(); // sin selección ni búsqueda y con todos los títulos
+      let html;
+      try { html = pgExportHtml(svg, vp, `Grafo de proyectos · ${stamp}`, info); } finally { exporting = false; proySel = keep.sel; q = keep.q; paint(); }
       const a = h('a', { href: URL.createObjectURL(new Blob([html], { type: 'text/html' })), download: `grafo-proyectos-${stamp}.html` });
       document.body.append(a); a.click(); a.remove();
       toast('Grafo exportado', 'ok');
